@@ -144,6 +144,10 @@ def test_space_version(app):
         assert b.tex.count("\\chuabai{") == exam["n_questions"] and "\\chuabai{9cm}" in b.tex and "BẢN CHỮA ĐỀ" in b.tex
     detail = c.get(f"/api/exams/{exam['id']}").json()
     assert all(f["status"] == "done" for f in detail["files"]), [f for f in detail["files"] if f["status"] != "done"]
+    # chọn ngay lúc ghép đề
+    made = c.post("/api/exams", json={**EXAM, "chua": "nhieu"}).json()
+    assert made["chua"] == "nhieu" and len([f for f in made["files"] if f["kind"] == "chua"]) == 2
+    assert c.post("/api/exams", json={**EXAM, "chua": "to"}).status_code == 422
     # bỏ bản chữa
     files = c.put(f"/api/exams/{exam['id']}/chua", json={"size": None}).json()["files"]
     assert not any(f["name"].startswith("chua-") for f in files) and all(f["cached"] for f in files)

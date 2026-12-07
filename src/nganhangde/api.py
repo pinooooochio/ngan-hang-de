@@ -13,7 +13,7 @@ from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
@@ -208,6 +208,7 @@ class SectionIn(BaseModel):
 class ExamIn(BaseModel):
     title: str = Field(min_length=1)
     vary: bool = True  # đổi biến thể mỗi lần học viên làm
+    chua: Literal["it", "vua", "nhieu"] | None = None  # bản chữa đề (dòng kẻ chấm sau mỗi câu)
     date: str | None = None
     duration: int | None = None
     variants: int = Field(1, ge=1, le=30)

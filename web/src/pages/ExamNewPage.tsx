@@ -12,9 +12,11 @@ import {
   type QType,
   type QuestionSummary,
   type SectionSpec,
+  type SpaceSize,
   type TagNode,
 } from "../api";
 import { TagSelect } from "../components/TagTree";
+import SpaceOption from "../components/SpaceOption";
 import { useAuth } from "../auth";
 import Tex from "../components/Tex";
 
@@ -59,6 +61,7 @@ export default function ExamNewPage() {
   const [variants, setVariants] = useState(4);
   const [firstCode, setFirstCode] = useState(101);
   const [vary, setVary] = useState(true);
+  const [chua, setChua] = useState<SpaceSize | null>(null);
   const [sections, setSections] = useState<SectionSpec[]>(THPT_2025);
   const [tags, setTags] = useState<TagNode[]>([]);
   const [avail, setAvail] = useState<{ rows: number[]; unused?: number[]; problems: string[] }[]>([]);
@@ -86,6 +89,7 @@ export default function ExamNewPage() {
         if (secs.length) setSections(toSections(secs));
         if (e.duration) setDuration(e.duration);
         setVariants(e.n_variants || variants);
+        setChua(e.chua ?? null);
         setMessage(`Đã lấy khung của đề "${e.title}" (bỏ các câu chọn tay). Có thể lưu thành khung để dùng lại.`);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -226,6 +230,7 @@ export default function ExamNewPage() {
         variants,
         first_code: firstCode,
         vary,
+        chua,
         sections: sections.map((s) => ({ ...s, pick: s.pick.filter((r) => r.count > 0) })),
       });
       navigate(`/de/${exam.id}`);
@@ -268,6 +273,9 @@ export default function ExamNewPage() {
           (khi học viên luyện đề này, câu có nhóm biến thể được thay bằng biến thể họ chưa làm; bản PDF in ra vẫn giữ nguyên)
         </span>
       </label>
+      <div className="vary-toggle">
+        <SpaceOption value={chua} onChange={setChua} label="Xuất thêm bản chữa đề (dòng kẻ chấm sau mỗi câu, PDF riêng mỗi mã đề)" />
+      </div>
       <p className="hint">
         Mỗi đề lấy tối đa một câu của một nhóm biến thể, và ưu tiên câu ít được dùng nhất (trong các đề đã ghép và các lượt
         luyện).

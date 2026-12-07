@@ -127,6 +127,8 @@ export interface SectionSpec {
 export interface ExamSpec {
   title: string;
   vary?: boolean;
+  /** Bản chữa đề (dòng kẻ chấm sau mỗi câu). */
+  chua?: SpaceSize | null;
   date?: string;
   duration?: number;
   variants: number;
