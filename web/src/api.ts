@@ -190,6 +190,8 @@ export interface ExamSummary {
   published: boolean;
   /** Đổi biến thể mỗi lần học viên làm đề. */
   vary: boolean;
+  /** Mức khoảng chữa bài của bản chữa đề (null: không có bản chữa). */
+  chua?: SpaceSize | null;
   /** Chỉ có khi học viên xem: file được tải và yêu cầu tải đáp án. */
   files?: ExamFile[];
   request?: { status: RequestStatus; note: string | null } | null;
@@ -646,6 +648,9 @@ export interface TheoryGenIn {
 
 export type LevelCounts = Partial<Record<Level, number>>;
 
+/** Mức khoảng chữa bài (dòng kẻ chấm) sau mỗi câu. */
+export type SpaceSize = "it" | "vua" | "nhieu";
+
 export interface TopicDocConfig {
   title: string;
   date?: string | null;
@@ -654,6 +659,8 @@ export interface TopicDocConfig {
   mixed: LevelCounts;
   types: QType[];
   seed?: number;
+  /** Khoảng chữa bài sau mỗi bài tập tự luyện. */
+  chua?: SpaceSize | null;
 }
 
 export interface TopicDocAvailability {
@@ -848,6 +855,7 @@ export const api = {
   mergeGroup: (codes: string[], label?: string) => request<VariantGroup>("POST", "/api/variant-groups/merge", { codes, label }),
   setQuestionGroup: (code: string, group: string | null) =>
     request<{ code: string; variant_group: string | null }>("PUT", `/api/questions/${encodeURIComponent(code)}/variant-group`, { group }),
+  setExamSpace: (id: number, size: SpaceSize | null) => request<ExamDetail>("PUT", `/api/exams/${id}/chua`, { size }),
   setExamVary: (id: number, vary: boolean) => request<ExamSummary>("PUT", `/api/exams/${id}/vary`, { vary }),
   publishExam: (id: number, published: boolean) => request<ExamSummary>("PUT", `/api/exams/${id}/published`, { published }),
   requestAnswers: (id: number) => request<ExamSummary>("POST", `/api/exams/${id}/answer-request`),
@@ -956,5 +964,6 @@ export const api = {
   createTopicDoc: (cfg: TopicDocConfig) => request<TopicDocDetail>("POST", "/api/topic-docs", cfg),
   refreshTopicDoc: (id: number, reselect: boolean) =>
     request<TopicDocDetail>("POST", `/api/topic-docs/${id}/refresh?reselect=${reselect}`),
+  setTopicDocSpace: (id: number, size: SpaceSize | null) => request<TopicDocDetail>("PUT", `/api/topic-docs/${id}/chua`, { size }),
   deleteTopicDoc: (id: number) => request<void>("DELETE", `/api/topic-docs/${id}`),
 };

@@ -224,7 +224,7 @@ class Build(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     exam_id: Mapped[int] = mapped_column(ForeignKey("exams.id"), index=True)
     name: Mapped[str] = mapped_column(String(100))  # ví dụ "de-101"
-    kind: Mapped[str] = mapped_column(String(20))  # de | loigiai | dapan
+    kind: Mapped[str] = mapped_column(String(20))  # de | loigiai | chua (bản chữa đề) | dapan
     variant_code: Mapped[str | None] = mapped_column(String(20))
     status: Mapped[BuildStatus] = mapped_column(Enum(BuildStatus), default=BuildStatus.PENDING, index=True)
     tex: Mapped[str] = mapped_column(Text)

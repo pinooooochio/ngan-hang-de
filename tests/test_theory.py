@@ -291,6 +291,17 @@ def test_topic_doc(app):
     assert z.status_code == 200 and z.content.startswith(b"PK")
     assert [d["id"] for d in ed.get("/api/topic-docs").json()] == [doc["id"]]
 
+    # khoảng chữa bài sau bài tập tự luyện: giữ câu đã chọn, ví dụ và lời giải không có
+    sp = ed.put(f"/api/topic-docs/{doc['id']}/chua", json={"size": "it"}).json()
+    assert sp["config"]["chua"] == "it" and sp["outline"] == doc["outline"]
+    with Session(app.state.engine) as s:
+        tex = s.get(chuyende.TopicDoc, doc["id"]).tex
+        assert tex.count("\\chuabai{") == 2 and "\\chuabai{2.5cm}" in tex
+        if latex_available():
+            assert chuyende.run_pending(s) == 1
+            assert s.get(chuyende.TopicDoc, doc["id"]).status.value == "done"
+    assert ed.put(f"/api/topic-docs/{doc['id']}/chua", json={"size": None}).json()["config"]["chua"] is None
+
     # chọn lại câu: vẫn đúng cấu hình; xoá chỉ admin
     again = ed.post(f"/api/topic-docs/{doc['id']}/refresh?reselect=true").json()
     assert again["status"] == "pending" and again["config"]["parts"] == doc["config"]["parts"]

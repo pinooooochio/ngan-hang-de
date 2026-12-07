@@ -68,9 +68,27 @@ def _prepare(data: dict) -> dict:
     return data
 
 
-def render_exam(data: dict, solutions: bool = False) -> str:
+# Khoảng chữa bài sau mỗi câu theo loại câu (cm), ba mức
+SPACE_SIZES: dict[str, dict[str, float]] = {
+    "it": {"mcq": 2.5, "tf": 3.5, "short": 3, "essay": 6},
+    "vua": {"mcq": 3.5, "tf": 5, "short": 4, "essay": 9},
+    "nhieu": {"mcq": 5, "tf": 7, "short": 6, "essay": 12},
+}
+SPACE_NAMES = {"it": "Ít", "vua": "Vừa", "nhieu": "Nhiều"}
+
+
+def space_heights(size: str | None) -> dict[str, str] | None:
+    """Mức khoảng trắng ("it" | "vua" | "nhieu") -> chiều cao theo loại câu cho template; None nếu không thêm."""
+    if size not in SPACE_SIZES:
+        return None
+    return {t: f"{h:g}cm" for t, h in SPACE_SIZES[size].items()}
+
+
+def render_exam(data: dict, solutions: bool = False, space: str | None = None) -> str:
+    """`space`: mức khoảng chữa bài sau mỗi câu (bản chữa đề), None là đề thường."""
     v = _prepare(copy.deepcopy(data))
-    return make_env().get_template("de.tex.j2").render(v=v, solutions=solutions, date_text=date_text(v.get("date")))
+    return make_env().get_template("de.tex.j2").render(v=v, solutions=solutions, date_text=date_text(v.get("date")),
+                                                      space=space_heights(space))
 
 
 def render_answer_key(title: str, exam_date: str | None, variants: list[tuple[dict, dict]]) -> str:

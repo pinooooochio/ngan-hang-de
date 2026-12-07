@@ -63,7 +63,8 @@ def normalize(cfg: dict) -> dict:
         theory.find_topic(p["path"])["ten"] for p in parts[:3])
     return {"title": title[:300], "date": cfg.get("date") or date.today().isoformat(), "parts": parts,
             "levels": counts(cfg.get("levels", {"NB": 2, "TH": 2, "VD": 1})), "mixed": counts(cfg.get("mixed")),
-            "types": types, "seed": int(cfg.get("seed") or random.randrange(1, 10**6))}
+            "types": types, "seed": int(cfg.get("seed") or random.randrange(1, 10**6)),
+            "chua": cfg.get("chua") if render.space_heights(cfg.get("chua")) else None}
 
 
 def _pool(session: Session, tag: str, level: str, types: list[str], used: set[int]) -> list[Question]:
@@ -174,12 +175,13 @@ def build_data(session: Session, cfg: dict) -> dict:
     return {"title": cfg["title"], "date": cfg["date"], "topics": topics, "notes": notes, "count": number}
 
 
-def render_doc(data: dict) -> str:
+def render_doc(data: dict, space: str | None = None) -> str:
+    """`space`: mức khoảng chữa bài sau mỗi bài tập tự luyện (render.SPACE_SIZES), None là không thêm."""
     exercises = [q for t in data["topics"] for d in t["dang"] for q in d["exercises"]] + \
                 [q for t in data["topics"] for q in t["mixed"]]
     exercises.sort(key=lambda q: q["number"])
     return render.make_env().get_template("chuyende.tex.j2").render(
-        d=data, date_text=render.date_text(data.get("date")), exercises=exercises,
+        d=data, date_text=render.date_text(data.get("date")), exercises=exercises, space=render.space_heights(space),
         has_key=any(q["type"] != "essay" for q in exercises))
 
 
@@ -187,21 +189,23 @@ def create(session: Session, cfg: dict, username: str | None = None) -> TopicDoc
     cfg = normalize(cfg)
     data = build_data(session, cfg)
     doc = TopicDoc(title=cfg["title"], config=cfg, data=data, username=username, status=BuildStatus.PENDING,
-                   tex=render_doc(data))
+                   tex=render_doc(data, cfg["chua"]))
     session.add(doc)
     session.commit()
     return doc
 
 
-def refresh(session: Session, doc: TopicDoc, reselect: bool = False) -> TopicDoc:
+def refresh(session: Session, doc: TopicDoc, reselect: bool = False, space: str | None | bool = False) -> TopicDoc:
     """Cập nhật nội dung theo ngân hàng hiện tại: giữ cấu hình (và bộ số chọn câu, nên cùng câu nếu ngân hàng
     không đổi), hoặc chọn lại câu khác (`reselect`)."""
     cfg = dict(doc.config)
     if reselect:
         cfg["seed"] = random.randrange(1, 10**6)
+    if space is not False:  # đổi khoảng chữa bài (False: giữ như cũ)
+        cfg["chua"] = space if render.space_heights(space) else None
     doc.config = cfg
     doc.data = build_data(session, cfg)
-    doc.tex = render_doc(doc.data)
+    doc.tex = render_doc(doc.data, cfg.get("chua"))
     doc.status, doc.error, doc.error_question, doc.finished_at = BuildStatus.PENDING, None, None, None
     session.commit()
     return doc
