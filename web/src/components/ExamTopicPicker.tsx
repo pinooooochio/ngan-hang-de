@@ -72,11 +72,7 @@ export default function ExamTopicPicker({ grades, onAdd, onClose }: Props) {
       }
       if (on) n.add(dp);
       else n.delete(dp);
-      // tick đủ mọi dạng thì gộp thành cả chủ đề
-      if (dang.length > 0 && dang.every((x) => n.has(dangPath(path, x)))) {
-        for (const x of dang) n.delete(dangPath(path, x));
-        n.add(path);
-      }
+      // tick từng dạng (kể cả đủ mọi dạng) thì vẫn mỗi dạng một dòng; muốn gộp thì tick ô chủ đề
       return n;
     });
 
@@ -112,7 +108,7 @@ export default function ExamTopicPicker({ grades, onAdd, onClose }: Props) {
               </select>
               <input placeholder="Tìm chủ đề, dạng…" value={search} onChange={(e) => setSearch(e.target.value)} autoFocus />
             </div>
-            <div className="muted small">Tick chủ đề để lấy câu từ mọi dạng của nó (một dòng), hoặc bấm ▸ để tick từng dạng.</div>
+            <div className="muted small">Tick ô chủ đề: một dòng, câu lấy từ mọi dạng. Bấm ▸ rồi tick từng dạng: mỗi dạng một dòng.</div>
             {topics.length === 0 && <p className="muted">Không có chủ đề nào khớp.</p>}
             {topics.map((t) => {
               const whole = picked.has(t.path);
@@ -155,7 +151,9 @@ export default function ExamTopicPicker({ grades, onAdd, onClose }: Props) {
                       />{" "}
                       {t.ten}
                     </label>
-                    <span className="etp-count">{whole ? "cả chủ đề" : nDang ? `${nDang}/${t.dang.length} dạng` : `${t.dang.length} dạng`}</span>
+                    <span className="etp-count">
+                      {whole ? "cả chủ đề, 1 dòng" : nDang ? `${nDang}/${t.dang.length} dạng, ${nDang} dòng` : `${t.dang.length} dạng`}
+                    </span>
                   </div>
                   {isOpen &&
                     t.dang
