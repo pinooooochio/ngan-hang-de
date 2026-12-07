@@ -14,8 +14,10 @@ import {
   type SectionSpec,
   type SpaceSize,
   type TagNode,
+  type CurriculumGrade,
 } from "../api";
 import { TagSelect } from "../components/TagTree";
+import ExamTopicPicker, { type Counts, type PickedTag } from "../components/ExamTopicPicker";
 import SpaceOption from "../components/SpaceOption";
 import { useAuth } from "../auth";
 import Tex from "../components/Tex";
@@ -29,26 +31,62 @@ const SECTION_NAMES: Record<QType, string> = {
 
 const ROMAN = ["I", "II", "III", "IV", "V", "VI"];
 
+/** Ma trận một phần: mỗi thẻ một dòng, số câu theo từng mức độ ("ANY" = mức bất kỳ). */
+interface MRow {
+  tag?: string;
+  counts: Counts;
+}
+type Section = Omit<SectionSpec, "pick"> & { rows: MRow[] };
+
+const CELLS: (Level | "ANY")[] = ["NB", "TH", "VD", "VDC", "ANY"];
+const CELL_LABEL: Record<Level | "ANY", string> = { NB: "NB", TH: "TH", VD: "VD", VDC: "VDC", ANY: "Bất kỳ" };
+const zero = (): Counts => ({ NB: 0, TH: 0, VD: 0, VDC: 0, ANY: 0 });
+const rowTotal = (r: MRow) => CELLS.reduce((n, l) => n + (r.counts[l] || 0), 0);
+
+/** Dòng ma trận dạng cũ (thẻ × mức độ × số câu) -> mỗi thẻ một dòng, gộp các mức. */
+function toRows(pick: PickRow[]): MRow[] {
+  const out: MRow[] = [];
+  for (const p of pick) {
+    let r = out.find((x) => (x.tag ?? "") === (p.tag ?? ""));
+    if (!r) out.push((r = { tag: p.tag, counts: zero() }));
+    r.counts[p.level ?? "ANY"] += p.count;
+  }
+  return out;
+}
+
+/** Ngược lại: gửi cho máy chủ (và lưu khung) theo dạng thẻ × mức độ × số câu, bỏ ô 0. */
+const toPick = (rows: MRow[]): PickRow[] =>
+  rows.flatMap((r) =>
+    CELLS.filter((l) => r.counts[l] > 0).map((l) => ({ ...(r.tag ? { tag: r.tag } : {}), ...(l !== "ANY" ? { level: l } : {}), count: r.counts[l] })),
+  );
+
+const toSpec = (s: Section): SectionSpec => {
+  const { rows, ...rest } = s;
+  return { ...rest, pick: toPick(rows) };
+};
+
+const anyRow = (n: number): MRow[] => [{ counts: { ...zero(), ANY: n } }];
+
 // Cấu trúc đề tốt nghiệp THPT môn Toán từ 2025
-const THPT_2025: SectionSpec[] = [
-  { name: `PHẦN I. ${SECTION_NAMES.mcq}`, type: "mcq", points: 0.25, pick: [{ count: 12 }], ids: [] },
-  { name: `PHẦN II. ${SECTION_NAMES.tf}`, type: "tf", pick: [{ count: 4 }], ids: [] },
-  { name: `PHẦN III. ${SECTION_NAMES.short}`, type: "short", points: 0.5, pick: [{ count: 6 }], ids: [] },
+const THPT_2025: Section[] = [
+  { name: `PHẦN I. ${SECTION_NAMES.mcq}`, type: "mcq", points: 0.25, rows: anyRow(12), ids: [] },
+  { name: `PHẦN II. ${SECTION_NAMES.tf}`, type: "tf", rows: anyRow(4), ids: [] },
+  { name: `PHẦN III. ${SECTION_NAMES.short}`, type: "short", points: 0.5, rows: anyRow(6), ids: [] },
 ];
 
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** Phần của khung đề: bỏ câu chọn tay và dòng ma trận trống, để so sánh và lưu. */
-const frameOf = (sections: SectionSpec[]) =>
-  sections.map(({ name, type, points, pick }) => ({
+const frameOf = (sections: Section[]) =>
+  sections.map(({ name, type, points, rows }) => ({
     name,
     type,
     ...(points !== undefined ? { points } : {}),
-    pick: pick.filter((r) => r.count > 0).map(({ tag, level, count }) => ({ ...(tag ? { tag } : {}), ...(level ? { level } : {}), count })),
+    pick: toPick(rows),
   }));
 
-const toSections = (sections: { name?: string; type: QType; points?: number; pick?: PickRow[] }[]): SectionSpec[] =>
-  sections.map((s) => ({ name: s.name ?? "", type: s.type, points: s.points ?? undefined, pick: s.pick ?? [], ids: [] }));
+const toSections = (sections: { name?: string; type: QType; points?: number; pick?: PickRow[] }[]): Section[] =>
+  sections.map((s) => ({ name: s.name ?? "", type: s.type, points: s.points ?? undefined, rows: toRows(s.pick ?? []), ids: [] }));
 
 const FILE_KIND = "nhd-khung-de";
 
@@ -62,7 +100,9 @@ export default function ExamNewPage() {
   const [firstCode, setFirstCode] = useState(101);
   const [vary, setVary] = useState(true);
   const [chua, setChua] = useState<SpaceSize | null>(null);
-  const [sections, setSections] = useState<SectionSpec[]>(THPT_2025);
+  const [sections, setSections] = useState<Section[]>(THPT_2025);
+  const [grades, setGrades] = useState<CurriculumGrade[]>([]);
+  const [pickerFor, setPickerFor] = useState<number | null>(null);
   const [tags, setTags] = useState<TagNode[]>([]);
   const [avail, setAvail] = useState<{ rows: number[]; unused?: number[]; problems: string[] }[]>([]);
   const [picked, setPicked] = useState<Record<string, QuestionSummary>>({});
@@ -75,6 +115,7 @@ export default function ExamNewPage() {
 
   useEffect(() => {
     api.tags(true).then(setTags);
+    api.genCurriculum().then((c) => setGrades(c.grades));
     api.listTemplates().then((list) => {
       setTemplates(list);
       const k = Number(searchParams.get("khung"));
@@ -191,31 +232,57 @@ export default function ExamNewPage() {
   // Kiểm tra số câu còn trong ngân hàng mỗi khi ma trận đổi
   useEffect(() => {
     const t = setTimeout(() => {
+      // mỗi ô (thẻ × mức độ) hỏi riêng số câu có sẵn, kể cả ô đang để 0
       api
-        .availability(sections)
+        .availability(
+          sections.map((s) => ({
+            ...toSpec(s),
+            pick: s.rows.flatMap((r) => CELLS.map((l) => ({ ...(r.tag ? { tag: r.tag } : {}), ...(l !== "ANY" ? { level: l } : {}), count: 1 }))),
+          })),
+        )
         .then((r) => setAvail(r.sections))
         .catch(() => setAvail([]));
     }, 300);
     return () => clearTimeout(t);
   }, [sections]);
 
-  const updateSection = (i: number, patch: Partial<SectionSpec>) =>
+  const updateSection = (i: number, patch: Partial<Section>) =>
     setSections(sections.map((s, k) => (k === i ? { ...s, ...patch } : s)));
-  const updateRow = (i: number, r: number, patch: Partial<PickRow>) =>
-    updateSection(i, { pick: sections[i].pick.map((row, k) => (k === r ? { ...row, ...patch } : row)) });
+  const updateRow = (i: number, r: number, patch: Partial<MRow>) =>
+    updateSection(i, { rows: sections[i].rows.map((row, k) => (k === r ? { ...row, ...patch } : row)) });
+
+  // Thêm các dòng từ hộp chọn nhiều chủ đề: thẻ đã có dòng thì cộng thêm số câu
+  const addPicked = (i: number, add: PickedTag[]) => {
+    const rows = sections[i].rows.map((r) => ({ ...r, counts: { ...r.counts } }));
+    for (const a of add) {
+      const r = rows.find((x) => (x.tag ?? "") === a.tag);
+      if (r) for (const l of CELLS) r.counts[l] += a.counts[l];
+      else rows.push({ tag: a.tag, counts: { ...a.counts } });
+    }
+    // bỏ dòng giữ chỗ "Mọi thẻ, mức bất kỳ" (như cấu trúc THPT 2025 điền sẵn): đã chọn chủ đề cụ thể thì thay nó
+    updateSection(i, { rows: rows.filter((r) => r.tag || CELLS.some((l) => l !== "ANY" && r.counts[l] > 0)) });
+    setPickerFor(null);
+  };
 
   const addSection = () => {
     const type: QType = "essay";
-    setSections([...sections, { name: `PHẦN ${ROMAN[sections.length] ?? sections.length + 1}. ${SECTION_NAMES[type]}`, type, pick: [], ids: [] }]);
+    setSections([...sections, { name: `PHẦN ${ROMAN[sections.length] ?? sections.length + 1}. ${SECTION_NAMES[type]}`, type, rows: [], ids: [] }]);
   };
 
-  const totalOf = (s: SectionSpec) => s.ids.length + s.pick.reduce((n, r) => n + (r.count || 0), 0);
+  const tagName = (path?: string) => (path ? tags.find((t) => t.path === path)?.names.join(" › ") ?? path : "Mọi thẻ");
+  const totalOf = (s: Section) => s.ids.length + s.rows.reduce((n, r) => n + rowTotal(r), 0);
   const total = sections.reduce((n, s) => n + totalOf(s), 0);
+  const haveOf = (i: number, k: number, l: Level | "ANY") => avail[i]?.rows[k * CELLS.length + CELLS.indexOf(l)];
   const shortages = sections.flatMap((s, i) =>
-    s.pick.flatMap((r, k) => {
-      const have = avail[i]?.rows[k];
-      return have !== undefined && have < r.count ? [`${s.name || `Phần ${i + 1}`}: dòng ${k + 1} cần ${r.count} câu, chỉ có ${have}`] : [];
-    }),
+    s.rows.flatMap((r, k) =>
+      CELLS.flatMap((l) => {
+        const have = haveOf(i, k, l);
+        const want = r.counts[l];
+        return want > 0 && have !== undefined && have < want
+          ? [`${s.name || `Phần ${i + 1}`}: ${tagName(r.tag)}, ${CELL_LABEL[l]} cần ${want} câu, chỉ có ${have}`]
+          : [];
+      }),
+    ),
   );
   const problems = [...shortages, ...avail.flatMap((a) => a.problems)];
 
@@ -231,7 +298,7 @@ export default function ExamNewPage() {
         first_code: firstCode,
         vary,
         chua,
-        sections: sections.map((s) => ({ ...s, pick: s.pick.filter((r) => r.count > 0) })),
+        sections: sections.map(toSpec),
       });
       navigate(`/de/${exam.id}`);
     } catch (e) {
@@ -371,59 +438,71 @@ export default function ExamNewPage() {
             </button>
           </div>
 
-          <table className="matrix">
-            <thead>
-              <tr>
-                <th>Thẻ (lớp / chủ đề / dạng)</th>
-                <th>Mức độ</th>
-                <th>Số câu</th>
-                <th>Ngân hàng có</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {s.pick.map((r, k) => {
-                const have = avail[i]?.rows[k];
-                const unused = avail[i]?.unused?.[k];
-                return (
+          <div className="matrix-box">
+            <table className="matrix level-matrix">
+              <thead>
+                <tr>
+                  <th>Thẻ (lớp / chủ đề / dạng)</th>
+                  {CELLS.map((l) => (
+                    <th key={l} className="num">
+                      {CELL_LABEL[l]}
+                    </th>
+                  ))}
+                  <th className="num">Cộng</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {s.rows.map((r, k) => (
                   <tr key={k}>
                     <td>
                       <TagSelect tags={tags} value={r.tag ?? ""} placeholder="Mọi thẻ" onChange={(p) => updateRow(i, k, { tag: p || undefined })} />
                     </td>
-                    <td>
-                      <select value={r.level ?? ""} onChange={(e) => updateRow(i, k, { level: (e.target.value || undefined) as Level | undefined })}>
-                        <option value="">Mọi mức độ</option>
-                        {LEVELS.map((l) => (
-                          <option key={l.value} value={l.value}>
-                            {l.label}
-                          </option>
-                        ))}
-                      </select>
+                    {CELLS.map((l) => {
+                      const have = haveOf(i, k, l);
+                      const want = r.counts[l];
+                      const unused = avail[i]?.unused?.[k * CELLS.length + CELLS.indexOf(l)];
+                      return (
+                        <td key={l} className="num">
+                          <input
+                            type="number"
+                            min={0}
+                            className={`count ${want ? "" : "zero"}`}
+                            aria-label={`${tagName(r.tag)} ${CELL_LABEL[l]}`}
+                            value={want}
+                            onChange={(e) => updateRow(i, k, { counts: { ...r.counts, [l]: Math.max(0, Number(e.target.value) || 0) } })}
+                          />
+                          <span
+                            className={`have ${want > 0 && have !== undefined && have < want ? "short" : ""}`}
+                            title={unused !== undefined ? `${unused} câu chưa dùng trong đề hay lượt luyện nào` : undefined}
+                          >
+                            {have === undefined ? "…" : `có ${have}`}
+                          </span>
+                        </td>
+                      );
+                    })}
+                    <td className="num">
+                      <b>{rowTotal(r)}</b>
                     </td>
                     <td>
-                      <input type="number" min={1} className="count" value={r.count} onChange={(e) => updateRow(i, k, { count: Number(e.target.value) })} />
-                    </td>
-                    <td className={have !== undefined && have < r.count ? "short" : "muted"}>
-                      {have === undefined ? "…" : `${have} câu ${typeLabel(s.type).toLowerCase()}`}
-                      {unused !== undefined && have !== undefined && have > 0 && (
-                        <div className={`small ${unused < r.count ? "warn-text" : "muted"}`} title="Câu chưa nằm trong đề nào và chưa ai luyện">
-                          {unused} câu chưa dùng
-                        </div>
-                      )}
-                    </td>
-                    <td>
-                      <button className="link" onClick={() => updateSection(i, { pick: s.pick.filter((_, x) => x !== k) })}>
+                      <button className="link" onClick={() => updateSection(i, { rows: s.rows.filter((_, x) => x !== k) })}>
                         Xoá
                       </button>
                     </td>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          <button className="link" onClick={() => updateSection(i, { pick: [...s.pick, { count: 1 }] })}>
-            + Thêm dòng ma trận
-          </button>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="toolbar">
+            <button className="primary" onClick={() => setPickerFor(i)} disabled={!grades.length}>
+              + Chọn nhiều chủ đề / dạng
+            </button>
+            <button className="link" onClick={() => updateSection(i, { rows: [...s.rows, { counts: zero() }] })}>
+              + Thêm một dòng
+            </button>
+            <span className="muted small">Số "có N" là câu {typeLabel(s.type).toLowerCase()} đã duyệt trong ngân hàng; đỏ là không đủ.</span>
+          </div>
 
           {s.ids.length > 0 && (
             <div className="picked">
@@ -451,14 +530,20 @@ export default function ExamNewPage() {
         </section>
       ))}
 
+      {pickerFor !== null && <ExamTopicPicker grades={grades} onAdd={(rows) => addPicked(pickerFor, rows)} onClose={() => setPickerFor(null)} />}
+
       <div className="submit-bar">
         <div>
           <b>Tổng {total} câu</b>, {variants} mã đề.
-          {problems.map((p) => (
-            <div key={p} className="alert warn">
-              {p}
+          {problems.length > 0 && (
+            <div className="submit-problems">
+              {problems.map((p) => (
+                <div key={p} className="alert warn">
+                  {p}
+                </div>
+              ))}
             </div>
-          ))}
+          )}
           {error && <div className="alert error">{error}</div>}
         </div>
         <button className="primary" disabled={busy || !title.trim() || total === 0 || problems.length > 0} onClick={submit}>
