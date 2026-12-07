@@ -10,7 +10,7 @@
 \begin{center}
   {\Large\bfseries << v.title | tex >>}\par\smallskip
   << date_text >><% if v.duration %> \quad|\quad Thời gian làm bài: << v.duration >> phút<% endif %>\par\smallskip
-  \fbox{\bfseries Mã đề << v.code >>}<% if solutions %> \quad {\bfseries\color{nhddung}ĐÁP ÁN VÀ LỜI GIẢI}<% endif %>
+  \fbox{\bfseries Mã đề << v.code >>}<% if solutions %> \quad {\bfseries\color{nhddung}ĐÁP ÁN VÀ LỜI GIẢI}<% elif space %> \quad {\bfseries BẢN CHỮA ĐỀ}<% endif %>
 \end{center}
 \hrule\medskip
 
@@ -31,6 +31,9 @@
 <% if q.solution %>\begin{loigiai}
 << q.solution >>
 \end{loigiai}<% endif %>
+<% endif %>
+<% if space %>
+\chuabai{<< space[q.type] >>}
 <% endif %>
 <% endfor %>
 <% endfor %>

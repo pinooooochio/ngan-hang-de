@@ -7,10 +7,12 @@ import {
   type Level,
   type LevelCounts,
   type QType,
+  type SpaceSize,
   type TheoryTopicSummary,
   type TopicDocAvailability,
   type TopicDocConfig,
 } from "../api";
+import SpaceOption from "../components/SpaceOption";
 
 type Grade = { ten: string; slug: string; topics: TheoryTopicSummary[] };
 type Part = TopicDocConfig["parts"][number];
@@ -49,6 +51,7 @@ export default function TopicDocNewPage() {
   const [levels, setLevels] = useState<LevelCounts>({ NB: 2, TH: 2, VD: 1, VDC: 0 });
   const [mixed, setMixed] = useState<LevelCounts>({ NB: 0, TH: 0, VD: 0, VDC: 0 });
   const [types, setTypes] = useState<QType[]>(["mcq", "tf", "short", "essay"]);
+  const [chua, setChua] = useState<SpaceSize | null>(null);
   const [info, setInfo] = useState<Record<string, TopicDocAvailability>>({});
   const [adding, setAdding] = useState("");
   const [error, setError] = useState("");
@@ -67,13 +70,14 @@ export default function TopicDocNewPage() {
           setLevels(d.config.levels);
           setMixed(d.config.mixed);
           setTypes(d.config.types);
+          setChua(d.config.chua ?? null);
         })
         .catch((e: Error) => setError(e.message));
     else if (topic) addTopic(topic);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const cfg: TopicDocConfig = useMemo(() => ({ title, parts, levels, mixed, types }), [title, parts, levels, mixed, types]);
+  const cfg: TopicDocConfig = useMemo(() => ({ title, parts, levels, mixed, types, chua }), [title, parts, levels, mixed, types, chua]);
 
   // số khối lý thuyết, số câu có sẵn theo dạng / mức độ của các chủ đề đã chọn
   const key = JSON.stringify([parts.map((p) => p.path), types]);
@@ -248,6 +252,9 @@ export default function TopicDocNewPage() {
                 {t.label}
               </label>
             ))}
+          </div>
+          <div className="toolbar">
+            <SpaceOption value={chua} onChange={setChua} label="Thêm dòng kẻ chấm sau mỗi bài tập tự luyện để chữa bài" />
           </div>
           <div className="toolbar">
             <span className="muted small">

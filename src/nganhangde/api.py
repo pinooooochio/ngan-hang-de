@@ -285,6 +285,7 @@ def exam_json(exam: Exam, full: bool = False) -> dict:
         "builds": counts,
         "published": bool(exam.published),
         "vary": bool(exam.vary),
+        "chua": (exam.config or {}).get("chua"),
     }
     if full:
         data.update(
@@ -293,6 +294,10 @@ def exam_json(exam: Exam, full: bool = False) -> dict:
             files=[build_json(exam.id, b) for b in exam.builds],
         )
     return data
+
+
+class SpaceIn(BaseModel):
+    size: str | None = None  # "it" | "vua" | "nhieu" | None (không thêm khoảng chữa bài)
 
 
 class QuickIn(BaseModel):
@@ -1312,6 +1317,8 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
             return False
         if kind == "de":
             return True
+        if kind == "chua":  # bản chữa đề của giáo viên
+            return False
         r = request_of(session, user, exam.id)
         return r is not None and r.status == "approved"
 
@@ -1360,6 +1367,17 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         exam.published = body.published
         session.commit()
         return exam_json(exam)
+
+    @app.put("/api/exams/{exam_id}/chua", dependencies=[STAFF])
+    def set_exam_space(exam_id: int, body: SpaceIn, session: Session = S):
+        """Bản chữa đề: đề có thêm dòng kẻ chấm sau mỗi câu, một PDF riêng mỗi mã đề. `size` null thì bỏ."""
+        exam = load_exam(session, exam_id)
+        if body.size is not None and render.space_heights(body.size) is None:
+            raise HTTPException(422, "mức khoảng trắng phải là it, vua hoặc nhieu")
+        exam.config = {**(exam.config or {}), "chua": body.size}
+        session.commit()
+        builds.queue_builds(session, exam)
+        return exam_json(exam, full=True)
 
     @app.put("/api/exams/{exam_id}/vary", dependencies=[STAFF])
     def set_vary(exam_id: int, body: VaryIn, session: Session = S):
@@ -1707,6 +1725,13 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
     @app.post("/api/topic-docs/{doc_id}/refresh", dependencies=[STAFF])
     def topic_doc_refresh(doc_id: int, reselect: bool = False, session: Session = S):
         return doc_json(chuyende.refresh(session, load_doc(session, doc_id), reselect), full=True)
+
+    @app.put("/api/topic-docs/{doc_id}/chua", dependencies=[STAFF])
+    def topic_doc_space(doc_id: int, body: SpaceIn, session: Session = S):
+        """Đổi khoảng chữa bài sau bài tập tự luyện (giữ các câu đã chọn), biên dịch lại."""
+        if body.size is not None and render.space_heights(body.size) is None:
+            raise HTTPException(422, "mức khoảng trắng phải là it, vua hoặc nhieu")
+        return doc_json(chuyende.refresh(session, load_doc(session, doc_id), space=body.size), full=True)
 
     @app.delete("/api/topic-docs/{doc_id}", status_code=204, dependencies=[ADMIN])
     def topic_doc_delete(doc_id: int, session: Session = S):

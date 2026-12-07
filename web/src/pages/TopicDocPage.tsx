@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, type TopicDocDetail, type TopicDocSummary } from "../api";
 import { useAuth } from "../auth";
+import SpaceOption from "../components/SpaceOption";
 
 const STATUS = { pending: "Đang chờ biên dịch", running: "Đang biên dịch PDF…", done: "Đã có PDF", failed: "Lỗi biên dịch" };
 
@@ -140,6 +141,14 @@ export default function TopicDocPage() {
             Xoá
           </button>
         )}
+      </div>
+      <div className="toolbar">
+        <SpaceOption
+          value={doc.config.chua ?? null}
+          disabled={busy || running}
+          onChange={(size) => act(() => api.setTopicDocSpace(doc.id, size))}
+          label="Dòng kẻ chấm sau mỗi bài tập tự luyện để chữa bài"
+        />
       </div>
       {error && <div className="alert error">{error}</div>}
       {doc.status === "failed" && (

@@ -36,6 +36,9 @@ def exam_documents(exam: Exam) -> list[tuple[str, str, str | None, str]]:
     for v in exam.variants:
         docs.append((f"de-{v.code}", "de", v.code, render.render_exam(v.data, solutions=False)))
         docs.append((f"loigiai-{v.code}", "loigiai", v.code, render.render_exam(v.data, solutions=True)))
+        space = (exam.config or {}).get("chua")
+        if render.space_heights(space):
+            docs.append((f"chua-{v.code}", "chua", v.code, render.render_exam(v.data, space=space)))
     docs.append(
         (
             "dapan",

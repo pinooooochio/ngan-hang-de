@@ -94,4 +94,14 @@
 \newcommand{\muc}[1]{\par\medskip{\bfseries\itshape #1}\par\smallskip}
 \newcommand{\causo}[1]{\par\smallskip{\bfseries\color{blue!50!black}Câu #1.}\ }
 
+
+% Khoảng chữa bài sau một câu (bản chữa đề, bài tập tự luyện): \chuabai{chiều cao}, các dòng kẻ chấm mờ
+\newlength{\nhdchuacao}
+\newcount\nhdchuadong
+\newcommand{\chuabai}[1]{\par\smallskip\setlength{\nhdchuacao}{#1}%
+  \begingroup\color{black!35}\nhdchuadong=0
+  \loop\ifdim\nhdchuadong\baselineskip<\nhdchuacao
+    \noindent\hbox to\linewidth{\dotfill}\par\vspace{2pt}\advance\nhdchuadong by 1
+  \repeat\endgroup\medskip\goodbreak}
+
 \endinput

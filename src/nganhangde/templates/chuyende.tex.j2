@@ -62,6 +62,7 @@
 \muc{Bài tập tự luyện}
 <% for q in g.exercises %>
 \causo{<< q.number >>}<< question(q, false) >>
+<% if space %>\chuabai{<< space[q.type] >>}<% endif %>
 <% endfor %>
 <% endif %>
 <% endfor %>
@@ -69,6 +70,7 @@
 \dangbai{Bài tập tổng hợp}
 <% for q in t.mixed %>
 \causo{<< q.number >>}<< question(q, false) >>
+<% if space %>\chuabai{<< space[q.type] >>}<% endif %>
 <% endfor %>
 <% endif %>
 <% endfor %>

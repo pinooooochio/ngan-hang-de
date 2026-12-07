@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, levelLabel, type ExamDetail, type ExamFile } from "../api";
 import QuestionView from "../components/QuestionView";
+import SpaceOption from "../components/SpaceOption";
 import { buildSummary } from "./ExamListPage";
 import { useAuth } from "../auth";
 
@@ -120,12 +121,20 @@ export default function ExamDetailPage() {
       </div>
 
       <h3>File PDF</h3>
+      <div className="toolbar">
+        <SpaceOption
+          value={exam.chua ?? null}
+          onChange={(size) => api.setExamSpace(exam.id, size).then(setExam).catch((e: Error) => setError(e.message))}
+          label="Bản chữa đề: đề có dòng kẻ chấm sau mỗi câu, mỗi mã đề một PDF riêng (chỉ giáo viên tải)"
+        />
+      </div>
       <table className="table files">
         <thead>
           <tr>
             <th>Mã đề</th>
             <th>Đề cho học sinh</th>
             <th>Đáp án và lời giải</th>
+            {exam.chua && <th>Bản chữa đề</th>}
           </tr>
         </thead>
         <tbody>
@@ -134,12 +143,14 @@ export default function ExamDetailPage() {
               <td className="code">{x.code}</td>
               <FileCell f={file(`de-${x.code}`)} />
               <FileCell f={file(`loigiai-${x.code}`)} />
+              {exam.chua && <FileCell f={file(`chua-${x.code}`)} />}
             </tr>
           ))}
           <tr>
             <td>Bảng đáp án</td>
             <FileCell f={file("dapan")} />
             <td />
+            {exam.chua && <td />}
           </tr>
         </tbody>
       </table>

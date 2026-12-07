@@ -122,3 +122,28 @@ def test_build_error_names_question(app):
     files = c.get(f"/api/exams/{exam['id']}").json()["files"]
     de = next(f for f in files if f["name"] == "de-101")
     assert de["status"] == "failed" and de["error_question"] == "HONG-1"
+
+
+@needs_latex
+def test_space_version(app):
+    """Bản chữa đề: thêm PDF riêng mỗi mã đề có dòng kẻ sau mỗi câu; các file khác dùng lại PDF cũ."""
+    c = app.state.client
+    exam = c.post("/api/exams", json=EXAM).json()
+    run_worker(app)
+    assert c.put(f"/api/exams/{exam['id']}/chua", json={"size": "to"}).status_code == 422
+    r = c.put(f"/api/exams/{exam['id']}/chua", json={"size": "vua"})
+    assert r.status_code == 200 and r.json()["chua"] == "vua"
+    files = {f["name"]: f for f in r.json()["files"]}
+    assert len([n for n in files if n.startswith("chua-")]) == 2
+    assert all(f["cached"] for n, f in files.items() if not n.startswith("chua-"))
+    assert run_worker(app) == 2
+    with Session(app.state.engine) as s:
+        from nganhangde.models import Build
+        from sqlalchemy import select
+        b = s.scalars(select(Build).where(Build.kind == "chua")).first()
+        assert b.tex.count("\\chuabai{") == exam["n_questions"] and "\\chuabai{9cm}" in b.tex and "BẢN CHỮA ĐỀ" in b.tex
+    detail = c.get(f"/api/exams/{exam['id']}").json()
+    assert all(f["status"] == "done" for f in detail["files"]), [f for f in detail["files"] if f["status"] != "done"]
+    # bỏ bản chữa
+    files = c.put(f"/api/exams/{exam['id']}/chua", json={"size": None}).json()["files"]
+    assert not any(f["name"].startswith("chua-") for f in files) and all(f["cached"] for f in files)
