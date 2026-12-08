@@ -23,7 +23,7 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from . import builds, generator, render, theory
-from .bank import find_questions
+from .bank import find_questions, get_passage, passage_members
 from .compile import CompileResult, compile_tex
 from .models import BuildStatus, Level, Question, QuestionType, Status, TopicDoc
 from .parser import slugify
@@ -101,6 +101,53 @@ def _question(q: Question, rng: random.Random) -> dict:
     return item
 
 
+def _pick_clusters(session: Session, pool: list[Question], n: int, types: list[str], used: set[int],
+                   rng: random.Random, rank, groups: set[str]) -> list[Question]:
+    """Bài tập có câu thuộc đoạn văn: lấy cả cụm (các câu đã duyệt của đoạn, theo thứ tự). Ghép vừa đúng `n` câu
+    nếu được; không thì lấy lần lượt các cụm theo thứ tự ưu tiên tới khi đủ (có thể dư vì cụm không cắt được)."""
+    units: list[list[Question]] = []
+    seen: set[str] = set()
+    for q in pool:
+        if not q.passage_code:
+            units.append([q])
+        elif q.passage_code not in seen:
+            seen.add(q.passage_code)
+            members = [m for m in passage_members(session, q.passage_code, approved_only=True)
+                       if m.type.value in types and m.id not in used]
+            if members:
+                units.append(members)
+    exact = generator.pick_units(units, n, rng, rank, groups) if sum(map(len, units)) >= n else None
+    if exact is not None:
+        return exact
+    units.sort(key=lambda u: min(rank(q) for q in u))
+    out: list[Question] = []
+    for u in units:
+        if len(out) >= n:
+            break
+        out.extend(u)
+    return out
+
+
+def _attach(session: Session, items: list[dict], example: bool = False) -> None:
+    """Gắn đoạn văn vào câu đầu mỗi cụm, chỗ trống đổi thành số bài tập. Ví dụ trong lý thuyết (không đánh số)
+    thì giữ nguyên chỗ trống của đoạn, chỉ chỗ trống của chính câu đó được đánh dấu."""
+    codes = {it["group"] for it in items if it.get("group")}
+    if not codes:
+        return
+    passages = {}
+    for code in codes:
+        p = get_passage(session, code)
+        if p is not None:
+            passages[code] = {"instruction": p.instruction, "content": p.content}
+    if example:
+        for it in items:
+            p = passages.get(it.get("group"))
+            if p:
+                it["passage"] = {"code": it["group"], "instruction": p["instruction"], "content": p["content"]}
+        return
+    generator.attach_passages([{"questions": items}], passages)
+
+
 def build_data(session: Session, cfg: dict) -> dict:
     """Chọn bài tập và chụp nội dung lý thuyết / câu hỏi lúc tạo. Mỗi dạng bài lấy đủ số câu theo mức độ nếu
     ngân hàng có (ưu tiên câu ít dùng, mỗi nhóm biến thể một câu); thiếu thì lấy hết và ghi chú lại."""
@@ -122,13 +169,19 @@ def build_data(session: Session, cfg: dict) -> dict:
             if not n:
                 continue
             pool = _pool(session, tag, lv, cfg["types"], used)
-            chosen = generator.pick(pool, min(n, len(pool)), rng, rank, groups)
+            if any(q.passage_code for q in pool):
+                chosen = _pick_clusters(session, pool, n, cfg["types"], used, rng, rank, groups)
+            else:
+                chosen = generator.pick(pool, min(n, len(pool)), rng, rank, groups)
             if len(chosen) < n:
                 short.append(f"{lv} {len(chosen)}/{n}")
+            elif len(chosen) > n:
+                notes.append(f"{where}: mức {lv} lấy {len(chosen)} câu thay vì {n} vì đoạn văn lấy cả cụm")
             for q in chosen:
                 used.add(q.id)
                 number += 1
                 out.append({**_question(q, rng), "number": number})
+        _attach(session, out)
         if short:
             notes.append(f"{where}: ngân hàng không đủ câu đã duyệt (lấy được {', '.join(short)})")
         return out
@@ -144,6 +197,7 @@ def build_data(session: Session, cfg: dict) -> dict:
                 if q is None:
                     continue
                 item["question"] = _question(q, rng)
+                _attach(session, [item["question"]], example=True)
             items.append(item)
         return items
 
@@ -154,6 +208,8 @@ def build_data(session: Session, cfg: dict) -> dict:
             used.add(q.id)
             if q.variant_group:
                 groups.add(q.variant_group)
+            if q.passage_code:  # câu của đoạn văn làm ví dụ: cả cụm không làm bài tập nữa
+                used.update(m.id for m in passage_members(session, q.passage_code))
 
     for p in cfg["parts"]:
         t = theory.find_topic(p["path"])
