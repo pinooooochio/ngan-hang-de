@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, levelLabel, theoryLink, type Answer, type AttemptDetail, type AttemptQuestion, type AttemptResult } from "../api";
 import Tex from "../components/Tex";
+import PassageView from "../components/PassageView";
 import { isStaff, useAuth } from "../auth";
 
 const fmtScore = (x: number | null) => (x === null ? "" : String(Math.round(x * 100) / 100).replace(".", ","));
@@ -140,8 +141,9 @@ function Doing({ attempt, onSubmitted }: { attempt: AttemptDetail; onSubmitted: 
                 number += 1;
                 return (
                   <div key={key} id={`q-${key}`} className="paper-q">
+                    {q.passage && <PassageView instruction={q.passage.instruction} content={q.passage.content} />}
                     <div className="paper-q-head">
-                      <b>Câu {number}.</b>
+                      <b>Câu {q.number ?? number}.</b>
                     </div>
                     <AnswerQuestion q={q} value={answers[key]} onChange={(v) => setAnswer(key, v)} />
                   </div>
@@ -164,12 +166,12 @@ function Navigator({ attempt, state }: { attempt: AttemptDetail; state: (key: st
         <div key={si}>
           <div className="muted small">{sec.name}</div>
           <div className="nav-grid">
-            {sec.questions.map((_, qi) => {
+            {sec.questions.map((q, qi) => {
               const key = `${si}.${qi}`;
               n += 1;
               return (
                 <a key={key} href={`#q-${key}`} className={`nav-cell ${state(key)}`}>
-                  {n}
+                  {q.number ?? n}
                 </a>
               );
             })}
@@ -302,8 +304,9 @@ function Review({ attempt }: { attempt: AttemptDetail }) {
                 if (onlyWrong && r?.correct !== false) return null;
                 return (
                   <div key={key} id={`q-${key}`} className="paper-q">
+                    {q.passage && <PassageView instruction={q.passage.instruction} content={q.passage.content} />}
                     <div className="paper-q-head">
-                      <b>Câu {number}.</b>
+                      <b>Câu {q.number ?? number}.</b>
                       <ResultBadge r={r} />
                       <Link to={`/cau/${encodeURIComponent(q.code)}`} className="muted small">
                         {q.code} · {levelLabel(q.level)}

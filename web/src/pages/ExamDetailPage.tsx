@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { useFollowMon } from "../subject";
 import { api, levelLabel, type ExamDetail, type ExamFile } from "../api";
 import QuestionView from "../components/QuestionView";
+import PassageView from "../components/PassageView";
 import SpaceOption from "../components/SpaceOption";
 import { buildSummary } from "./ExamListPage";
 import { useAuth } from "../auth";
@@ -166,8 +167,8 @@ export default function ExamDetailPage() {
               <thead>
                 <tr>
                   <th>Mã đề</th>
-                  {sec.questions.map((_, qi) => (
-                    <th key={qi}>{qi + 1}</th>
+                  {sec.questions.map((q, qi) => (
+                    <th key={qi}>{q.number ?? qi + 1}</th>
                   ))}
                 </tr>
               </thead>
@@ -206,8 +207,11 @@ export default function ExamDetailPage() {
             </h4>
             {sec.questions.map((q, qi) => (
               <div key={qi} className="paper-q">
+                {q.passage && (
+                  <PassageView instruction={q.passage.instruction} content={q.passage.content} code={q.passage.code} />
+                )}
                 <div className="paper-q-head">
-                  <b>Câu {qi + 1}.</b>
+                  <b>Câu {q.number ?? qi + 1}.</b>
                   <Link to={`/cau/${encodeURIComponent(q.code)}`} className="muted small">
                     {q.code} · {levelLabel(q.level)}
                   </Link>

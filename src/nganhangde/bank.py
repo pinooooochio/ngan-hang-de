@@ -8,8 +8,8 @@ from dataclasses import dataclass, field
 from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
-from .models import Choice, Level, Question, QuestionTag, QuestionType, Status, TaxonomyNode, VariantGroup
-from .parser import ParsedQuestion, slugify
+from .models import Choice, Level, Passage, Question, QuestionTag, QuestionType, Status, TaxonomyNode, VariantGroup
+from .parser import ParsedPassage, ParsedQuestion, slugify
 
 
 class BankError(Exception):
@@ -46,6 +46,106 @@ def get_question(session: Session, code: str) -> Question | None:
     return session.scalar(select(Question).where(Question.code == code))
 
 
+# ---------- Đoạn văn dùng chung ----------
+
+
+def get_passage(session: Session, code: str | None) -> Passage | None:
+    if not code:
+        return None
+    return session.scalar(select(Passage).where(Passage.code == code))
+
+
+def ensure_passage(session: Session, pp: ParsedPassage) -> Passage:
+    """Bản ghi đoạn văn của một nhóm câu vừa đọc: theo mã @doanvan nếu có (cập nhật nội dung), không thì
+    đoạn trùng nội dung đã có, không thì tạo mới. Các câu cùng đoạn trong một lần lưu dùng chung bản ghi."""
+    if pp.saved_code:
+        found = get_passage(session, pp.saved_code)
+        if found is not None:
+            return found
+    p = get_passage(session, pp.code)
+    if p is None:
+        p = session.scalar(select(Passage).where(Passage.content_hash == pp.content_hash())
+                           .where(Passage.instruction == pp.instruction))
+    if p is None:
+        p = Passage(code=pp.code or "", instruction=pp.instruction, content=pp.content,
+                    content_hash=pp.content_hash())
+        session.add(p)
+        session.flush()
+        if not p.code:
+            p.code = f"D-{p.id:06d}"
+    else:
+        p.instruction, p.content, p.content_hash = pp.instruction, pp.content, pp.content_hash()
+    session.flush()
+    pp.saved_code = p.code
+    return p
+
+
+def prune_passages(session: Session, codes) -> None:
+    """Xoá các đoạn văn không còn câu nào."""
+    for code in {c for c in codes if c}:
+        if session.scalar(select(Question.id).where(Question.passage_code == code).limit(1)) is None:
+            p = get_passage(session, code)
+            if p is not None:
+                session.delete(p)
+    session.flush()
+
+
+def passage_members(session: Session, code: str | None, approved_only: bool = False) -> list[Question]:
+    """Các câu của đoạn văn theo thứ tự trong đoạn."""
+    if not code:
+        return []
+    stmt = select(Question).where(Question.passage_code == code)
+    if approved_only:
+        stmt = stmt.where(Question.status == Status.APPROVED)
+    return list(session.scalars(stmt.order_by(Question.passage_pos, Question.id)))
+
+
+def save_passage(session: Session, code: str, parsed: list[ParsedQuestion], status: Status = Status.DRAFT
+                 ) -> tuple[list[Question], list[str]]:
+    """Lưu cả cụm đoạn văn `code` từ mã nguồn đã sửa: câu có @id của cụm thì cập nhật, câu không có @id thì
+    thêm mới (trạng thái `status`), câu bị bỏ khỏi mã nguồn thì tách khỏi đoạn (vẫn giữ trong ngân hàng).
+    Trả về (các câu của đoạn, mã các câu đã tách ra)."""
+    p = get_passage(session, code)
+    if p is None:
+        raise BankError(f"không có đoạn văn {code}")
+    if not parsed:
+        raise BankError("không có câu nào")
+    pp = parsed[0].passage
+    if pp is None or any(pq.passage is not pp for pq in parsed):
+        raise BankError("mã nguồn phải là đúng một khối \\begin{doanvan}...\\end{doanvan} chứa các câu của đoạn")
+    if pp.code and pp.code != code:
+        raise BankError(f"dòng @doanvan ghi {pp.code}, đang sửa đoạn {code}")
+    pp.code = code
+    old = {q.code: q for q in passage_members(session, code)}
+    errors = []
+    for pq in parsed:
+        own = old.get(pq.code) if pq.code else None
+        if pq.code and own is None and get_question(session, pq.code) is not None:
+            errors.append(f"câu {pq.code} thuộc đoạn khác hoặc là câu lẻ, bỏ @id để thêm câu mới")
+            continue
+        try:
+            _check_conflicts(session, pq, own.id if own else None)
+        except BankError as e:
+            errors.append(f"câu {pq.passage_pos}: {e}")
+    if errors:
+        raise BankError("; ".join(errors))
+    kept: list[Question] = []
+    for pq in parsed:
+        q = old.pop(pq.code, None) if pq.code else None
+        if q is None:
+            q = Question(code=pq.code or next_code(session), status=status, source=pq.source)
+            session.add(q)
+        else:
+            q.version += 1
+        _apply(session, q, pq)
+        session.flush()
+        kept.append(q)
+    for q in old.values():
+        q.passage_code, q.passage_pos = None, None
+    session.commit()
+    return kept, list(old)
+
+
 def _apply(session: Session, q: Question, pq: ParsedQuestion) -> None:
     """Ghi nội dung câu đã phân tích vào bản ghi `q`."""
     q.type = pq.type
@@ -63,6 +163,9 @@ def _apply(session: Session, q: Question, pq: ParsedQuestion) -> None:
         for i, c in enumerate(pq.choices)
     ]
     q.tags = list({id(n): n for n in (get_or_create_path(session, t) for t in pq.tags)}.values())
+    if pq.passage is not None:
+        q.passage_code = ensure_passage(session, pq.passage).code
+        q.passage_pos = pq.passage_pos
 
 
 def _check_conflicts(session: Session, pq: ParsedQuestion, own_id: int | None) -> None:
@@ -109,10 +212,11 @@ def delete_question(session: Session, code: str) -> None:
     if session.scalar(select(ExamItem.id).where(ExamItem.question_id == q.id)):
         raise BankError(f"câu {code} đã nằm trong một đề, không xoá được")
     session.execute(QuestionTag.__table__.delete().where(QuestionTag.question_id == q.id))
-    group = q.variant_group
+    group, passage = q.variant_group, q.passage_code
     session.delete(q)
     session.flush()
     fix_groups(session, [group])
+    prune_passages(session, [passage])
     session.commit()
 
 
@@ -154,12 +258,14 @@ def bulk_delete(session: Session, codes: list[str]) -> tuple[int, list[str]]:
     old = {n.path for q in qs for n in q.tags}
     kept = [q.code for q in qs if q.id in used]
     groups = {q.variant_group for q in qs if q.id not in used}
+    passages = {q.passage_code for q in qs if q.id not in used}
     for q in qs:
         if q.id not in used:
             q.tags = []
             session.delete(q)
     session.flush()
     fix_groups(session, groups)
+    prune_passages(session, passages)
     for path in old:
         prune_tags(session, path)
     session.commit()

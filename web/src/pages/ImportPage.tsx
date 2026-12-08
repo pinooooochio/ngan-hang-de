@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { api, LEVELS, levelLabel, typeLabel, type ImportPreviewItem, type Level, type Status } from "../api";
 import QuestionView from "../components/QuestionView";
+import PassageView from "../components/PassageView";
 import { useAuth } from "../auth";
 
 const STATE_LABEL = { new: "Mới", duplicate: "Trùng", error: "Lỗi" };
@@ -162,6 +163,10 @@ export default function ImportPage() {
                   Cảnh báo: {w}
                 </div>
               ))}
+              {it.passage && it.passage.pos === 1 && (
+                <PassageView instruction={it.passage.instruction} content={it.passage.content} code={it.passage.code} />
+              )}
+              {it.passage && <div className="muted small">Câu {it.passage.pos}/{it.passage.size} của đoạn văn</div>}
               <QuestionView type={it.type} stem={it.stem} choices={it.choices} shortAnswer={it.short_answer} solution={it.solution} />
             </article>
           ))}

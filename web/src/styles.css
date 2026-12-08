@@ -2281,3 +2281,40 @@ a.pill:hover {
 .tex-space {
   display: inline-block;
 }
+
+/* đoạn văn dùng chung (đọc hiểu, điền từ) */
+.passage {
+  margin: 12px 0 8px;
+}
+.passage-instruction {
+  font-weight: 600;
+  font-style: italic;
+  margin-bottom: 6px;
+}
+.passage-body {
+  border-left: 3px solid var(--accent);
+  background: var(--accent-soft);
+  padding: 10px 14px;
+  border-radius: 0 6px 6px 0;
+  line-height: 1.7;
+}
+.passage-code {
+  margin-top: 4px;
+}
+.passage-group {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+}
+.passage-group > .passage-q {
+  border-top: 1px dashed var(--border);
+  padding-top: 8px;
+  margin-top: 8px;
+}
+
+.badge.passage-badge {
+  background: #eef4ff;
+  color: #1d4ed8;
+  text-decoration: none;
+}

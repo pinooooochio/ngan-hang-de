@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from . import aigen, chuyende, overview, params, theory, theorygen, auth, backup, bank, builds, figures, generator, practice, render, subjects
+from . import aigen, chuyende, overview, params, theory, theorygen, auth, backup, bank, builds, figures, generator, practice, render, serialize, subjects
 from .compile import compile_tex, latex_available
 from .db import get_url, upgrade_schema
 from .models import (
@@ -87,6 +87,7 @@ def question_json(q: Question, full: bool = True) -> dict:
         "variant_group": q.variant_group,
         "check_note": q.check_note,
         "params": q.params,
+        "passage": {"code": q.passage_code, "pos": q.passage_pos} if q.passage_code else None,
     }
     if full:
         data.update(
@@ -145,6 +146,9 @@ def parsed_json(pq: ParsedQuestion, report: bool = False) -> dict:
         "solution": pq.solution,
         "errors": pq.errors,
         "warnings": pq.warnings,
+        "passage": {"code": pq.passage.code, "instruction": pq.passage.instruction, "content": pq.passage.content,
+                    "pos": pq.passage_pos, "size": pq.passage.size, "line": pq.passage.line}
+        if pq.passage is not None else None,
     }
 
 
@@ -885,6 +889,42 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         """Mã mọi câu khớp bộ lọc (không phân trang), để chọn tất cả rồi sửa hàng loạt."""
         stmt = bank.question_query(tag, level, type, status, q, source, group, mon)
         return list(session.scalars(stmt.with_only_columns(Question.code).order_by(Question.code)))
+
+    def passage_json(session: Session, code: str) -> dict:
+        p = bank.get_passage(session, code)
+        if p is None:
+            raise HTTPException(404, f"không có đoạn văn {code}")
+        members = bank.passage_members(session, code)
+        return {"code": p.code, "instruction": p.instruction, "content": p.content,
+                "source": serialize.passage_to_ex(p, members),
+                "members": [question_json(q, full=True) for q in members]}
+
+    @app.get("/api/passages/{code}", dependencies=[STAFF])
+    def get_passage(code: str, session: Session = S):
+        """Đoạn văn dùng chung và các câu của đoạn, kèm mã nguồn cả cụm để sửa."""
+        return passage_json(session, code)
+
+    @app.put("/api/passages/{code}")
+    def save_passage(code: str, body: SaveIn, user: User = STAFF, session: Session = S):
+        """Lưu cả cụm đoạn văn (sửa đoạn văn, sửa / thêm / bỏ câu). Câu mới vào nháp (admin chọn được)."""
+        if body.status is not None and user.role != Role.ADMIN:
+            raise HTTPException(403, "chỉ admin được duyệt câu")
+        before = {q.code: question_to_ex(q) for q in bank.passage_members(session, code)}
+        try:
+            kept, removed = bank.save_passage(session, code, parse_text(body.source), body.status or Status.DRAFT)
+        except bank.BankError as e:
+            session.rollback()
+            raise HTTPException(422, str(e))
+        if body.status is not None:
+            for q in kept:
+                q.status = body.status
+            session.commit()
+        changed = [q.code for q in kept if before.get(q.code) != question_to_ex(q)]
+        if changed:
+            log(session, user, changed, "sua", f"đoạn văn {code}")
+        if removed:
+            log(session, user, removed, "sua", f"tách khỏi đoạn văn {code}")
+        return passage_json(session, code)
 
     @app.get("/api/questions/{code}", dependencies=[STAFF])
     def get_question(code: str, session: Session = S):
