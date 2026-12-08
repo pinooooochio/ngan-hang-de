@@ -33,6 +33,16 @@ def question_to_ex(q: Question) -> str:
     return "\n".join(lines) + "\n"
 
 
+def passage_to_ex(p, members) -> str:
+    """Mã nguồn cả cụm đoạn văn: dòng @doanvan, \\begin{doanvan}[hướng dẫn], đoạn văn, rồi từng câu."""
+    head = f"% @doanvan: {p.code}"
+    opt = f"[{p.instruction}]" if p.instruction else ""
+    parts = [head, "\\begin{doanvan}" + opt, p.content.strip(), ""]
+    parts += [question_to_ex(q) for q in members]
+    parts.append("\\end{doanvan}")
+    return "\n".join(parts) + "\n"
+
+
 def indent(text: str) -> str:
     return "\n".join(("  " + ln) if ln.strip() else "" for ln in text.splitlines())
 

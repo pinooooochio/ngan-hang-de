@@ -368,6 +368,16 @@ export default function BankPage() {
                   Câu tham số
                 </span>
               )}
+              {q.passage && (
+                <Link
+                  className="badge passage-badge"
+                  to={`/cau/${encodeURIComponent(q.code)}`}
+                  title="Câu thuộc đoạn văn dùng chung. Ghép đề lấy nguyên cụm."
+                >
+                  Đoạn văn {q.passage.code}
+                  {q.passage.pos ? ` · câu ${q.passage.pos}` : ""}
+                </Link>
+              )}
               {q.variant_group && (q.n_variants ?? 1) > 1 && !filters.group && (
                 <button
                   className="badge variant"
@@ -389,7 +399,7 @@ export default function BankPage() {
             <Link to={`/cau/${encodeURIComponent(q.code)}`} className="card-body">
               <Tex source={q.sample?.stem ?? q.stem} />
             </Link>
-            {!q.params && (
+            {!q.params && !q.passage && (
               <div className="card-foot">
                 <Link className="small" to={`/sinh/bien-the/${encodeURIComponent(q.code)}`}>
                   Sinh biến thể

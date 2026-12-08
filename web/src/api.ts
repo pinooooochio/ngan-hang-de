@@ -35,6 +35,26 @@ export interface QuestionSummary {
   params?: string | null;
   /** Câu tham số: một bộ số cố định để hiển thị trong danh sách. */
   sample?: ParamInstance | null;
+  /** Câu thuộc đoạn văn dùng chung: mã đoạn (D-000001) và thứ tự câu trong đoạn. */
+  passage?: { code: string; pos: number | null } | null;
+}
+
+/** Đoạn văn dùng chung (đọc hiểu, điền từ) và các câu của đoạn. */
+export interface PassageDetail {
+  code: string;
+  instruction: string;
+  content: string;
+  /** Mã nguồn cả cụm (\begin{doanvan} ... các câu ... \end{doanvan}) để sửa. */
+  source: string;
+  members: Question[];
+}
+
+/** Đoạn văn gắn vào câu đầu cụm trong mã đề: chỗ trống đã đổi thành số câu thật. */
+export interface ExamPassage {
+  code: string;
+  instruction: string;
+  content: string;
+  numbers?: number[];
 }
 
 /** Một bản cụ thể của câu tham số (đã thay số). */
@@ -94,6 +114,8 @@ export interface Parsed {
   warnings: string[];
   params?: string | null;
   param_report?: ParamReport | null;
+  /** Câu nằm trong \begin{doanvan}: đoạn văn (chung cho cả cụm), thứ tự câu, số câu của đoạn. */
+  passage?: { code: string | null; instruction: string; content: string; pos: number; size: number; line: number } | null;
 }
 
 export interface ImportPreviewItem extends Parsed {
@@ -182,6 +204,13 @@ export interface VariantQuestion {
   choices: { content: string; correct: boolean }[];
   short_answer: string | null;
   solution: string;
+  /** Số câu trong đề (đề mới; đề Tiếng Anh đánh số liên tục). */
+  number?: number;
+  /** Mã đoạn văn của cụm và thứ tự câu trong đoạn. */
+  group?: string;
+  pos?: number;
+  /** Chỉ có ở câu đầu cụm: đoạn văn hiện trước câu này. */
+  passage?: ExamPassage;
 }
 
 export interface ExamSummary {
@@ -225,6 +254,10 @@ export interface AttemptQuestion {
   choices: { content: string; correct?: boolean }[];
   short_answer: string | null;
   solution: string;
+  number?: number;
+  group?: string;
+  pos?: number;
+  passage?: ExamPassage;
 }
 
 export interface AttemptSummary {
@@ -815,6 +848,9 @@ export const api = {
     return request<string[]>("GET", `/api/questions/codes?${qs}`);
   },
   getQuestion: (code: string) => request<Question>("GET", `/api/questions/${encodeURIComponent(code)}`),
+  getPassage: (code: string) => request<PassageDetail>("GET", `/api/passages/${encodeURIComponent(code)}`),
+  savePassage: (code: string, source: string, status?: Status) =>
+    request<PassageDetail>("PUT", `/api/passages/${encodeURIComponent(code)}`, { source, status }),
   createQuestion: (source: string, status?: Status) => request<Question>("POST", "/api/questions", { source, status }),
   updateQuestion: (code: string, source: string, status?: Status) =>
     request<Question>("PUT", `/api/questions/${encodeURIComponent(code)}`, { source, status }),

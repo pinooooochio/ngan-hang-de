@@ -68,6 +68,22 @@ class VariantGroup(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 
+class Passage(Base):
+    """Đoạn văn dùng chung cho nhiều câu (đọc hiểu, điền từ vào đoạn văn). Các câu của đoạn có
+    `Question.passage_code` trỏ tới mã đoạn (D-000001) và `passage_pos` là thứ tự câu trong đoạn (1, 2...);
+    chỗ trống \\cho{k} trong đoạn ứng với câu thứ k."""
+
+    __tablename__ = "passages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(32), unique=True, index=True)
+    instruction: Mapped[str] = mapped_column(Text, default="")  # dòng hướng dẫn, ví dụ "Read the following..."
+    content: Mapped[str] = mapped_column(Text)  # nội dung đoạn văn (LaTeX), có các chỗ trống \cho{k}
+    content_hash: Mapped[str] = mapped_column(String(64), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
 class TaxonomyNode(Base):
     """Một nút trong cây thẻ: lớp > chủ đề > dạng bài."""
 
@@ -113,6 +129,9 @@ class Question(Base):
     params: Mapped[str | None] = mapped_column(Text)
     # cảnh báo lúc sinh bằng AI (hình lỗi, đáp án tính lại không khớp); xoá khi câu được sửa
     check_note: Mapped[str | None] = mapped_column(Text)
+    # đoạn văn dùng chung (Passage.code, ví dụ D-000012) và thứ tự câu trong đoạn (1, 2...)
+    passage_code: Mapped[str | None] = mapped_column(String(32), index=True)
+    passage_pos: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
 
@@ -120,6 +139,9 @@ class Question(Base):
         back_populates="question", order_by="Choice.position", cascade="all, delete-orphan"
     )
     tags: Mapped[list[TaxonomyNode]] = relationship(secondary="question_tags")
+    passage: Mapped[Passage | None] = relationship(
+        primaryjoin="foreign(Question.passage_code) == Passage.code", viewonly=True
+    )
 
 
 class Choice(Base):

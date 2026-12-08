@@ -152,7 +152,11 @@ def personalize(session: Session, data: dict, user_id: int, rng: random.Random) 
                 perm = generator.permute_choices(m, rng)
             taken.discard(item["code"])
             taken.add(m.code)
-            sec["questions"][i] = generator.snapshot(m, perm, rng)
+            new = generator.snapshot(m, perm, rng)
+            for k in ("number", "passage", "group", "pos"):  # giữ số câu và đoạn văn của vị trí này
+                if k in item:
+                    new[k] = item[k]
+            sec["questions"][i] = new
     return data
 
 

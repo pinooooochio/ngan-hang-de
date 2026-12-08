@@ -97,6 +97,10 @@
 \newcommand{\chude}[1]{\par\bigskip{\Large\bfseries\color{blue!50!black}#1}\par\smallskip\hrule\medskip}
 \newcommand{\dangbai}[1]{\par\bigskip{\large\bfseries\color{orange!70!black}#1}\par\medskip}
 \newcommand{\muc}[1]{\par\medskip{\bfseries\itshape #1}\par\smallskip}
+% Đoạn văn dùng chung (đọc hiểu, điền từ): dòng hướng dẫn, đoạn văn thụt hai bên, chỗ trống đánh số
+\newcommand{\huongdan}[1]{\if\relax\detokenize{#1}\relax\else\par\medskip\noindent{\bfseries\itshape #1}\par\fi}
+\newenvironment{doanvan}{\par\smallskip\begin{list}{}{\leftmargin=1.2em\rightmargin=1.2em}\item\relax}{\end{list}\par\smallskip}
+\newcommand{\cho}[1]{\if\relax\detokenize{#1}\relax\else\textbf{(#1)}\,\fi\underline{\hspace{1.6cm}}}
 \newcommand{\causo}[1]{\par\smallskip{\bfseries\color{blue!50!black}Câu #1.}\ }
 
 

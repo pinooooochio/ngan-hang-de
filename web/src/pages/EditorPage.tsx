@@ -3,13 +3,34 @@ import { stex } from "@codemirror/legacy-modes/mode/stex";
 import CodeMirror, { EditorView } from "@uiw/react-codemirror";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, levelLabel, typeLabel, type LogEntry, type Parsed, type Question, type Status } from "../api";
+import { api, levelLabel, typeLabel, type LogEntry, type Parsed, type PassageDetail, type Question, type Status } from "../api";
 import ParamPreview from "../components/ParamPreview";
 import { PICKED_KEY } from "./BulkVariantPage";
 import QuestionView from "../components/QuestionView";
 import { useAuth } from "../auth";
 import { LogTable } from "./LogPage";
 import { useSubject } from "../subject";
+import PassageView from "../components/PassageView";
+
+/** Mẫu một cụm đoạn văn dùng chung (điền từ / đọc hiểu). */
+const NEW_PASSAGE = String.raw`% Cụm đoạn văn: dòng @tags, @level dưới đây áp dụng cho mọi câu trong đoạn (mỗi câu có thể ghi riêng).
+% \cho{k} là chỗ trống ứng với câu thứ k của đoạn; khi ra đề tự đổi thành số câu thật.
+% @tags: Tiếng Anh 12 / Đọc hiểu / Điền từ vào đoạn văn / Thông báo, quảng cáo ; @level: TH
+\begin{doanvan}[Read the following advertisement and mark the letter A, B, C or D to indicate the option that best fits each of the numbered blanks.]
+Join thousands of riders this weekend and discover a \cho{1} way to travel around town.
+Volunteers will be happy to \cho{2} you choose the right route.
+
+\begin{ex}
+  \choice{health}{\True healthy}{healthily}{healthiness}
+  \loigiai{Trước danh từ "way" cần tính từ: healthy (lành mạnh).}
+\end{ex}
+
+\begin{ex}
+  \choice{\True help}{make}{let}{take}
+  \loigiai{help somebody (to) do something: giúp ai làm gì.}
+\end{ex}
+\end{doanvan}
+`;
 
 /** Câu mới môn Tiếng Anh: đề và phương án tiếng Anh, lời giải tiếng Việt. */
 const NEW_EN = String.raw`% Điền thẻ theo dạng "Tiếng Anh 12 / Ngữ pháp / Tên chủ đề / Dạng câu"; mức độ: NB, TH, VD hoặc VDC
@@ -31,6 +52,8 @@ export default function EditorPage() {
   const navigate = useNavigate();
   const [source, setSource] = useState("");
   const [question, setQuestion] = useState<Question | null>(null);
+  // câu thuộc đoạn văn: sửa cả cụm (mã nguồn \begin{doanvan} ... \end{doanvan})
+  const [passage, setPassage] = useState<PassageDetail | null>(null);
   const [parsed, setParsed] = useState<Parsed[] | null>(null);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -54,13 +77,21 @@ export default function EditorPage() {
     if (code) {
       api
         .getQuestion(code)
-        .then((q) => {
+        .then(async (q) => {
           setQuestion(q);
-          setSource(q.ex_source);
+          if (q.passage) {
+            const p = await api.getPassage(q.passage.code);
+            setPassage(p);
+            setSource(p.source);
+          } else {
+            setPassage(null);
+            setSource(q.ex_source);
+          }
         })
         .catch((e) => setError(String(e.message)));
     } else {
       setQuestion(null);
+      setPassage(null);
       if (english) setSource(NEW_EN);
       else api.template().then((t) => setSource(t.source));
     }
@@ -79,7 +110,10 @@ export default function EditorPage() {
     return () => clearTimeout(timer);
   }, [source]);
 
-  const one = parsed && parsed.length === 1 ? parsed[0] : null;
+  // mã nguồn là đúng một cụm đoạn văn (mọi câu cùng một \begin{doanvan})
+  const group =
+    parsed && parsed.length > 0 && parsed.every((p) => p.passage && p.passage.line === parsed[0].passage?.line) ? parsed : null;
+  const one = !group && parsed && parsed.length === 1 ? parsed[0] : null;
   const [rerolling, setRerolling] = useState(false);
   // Câu tham số: phân tích lại để máy chủ bốc 3 bộ số mới
   const reroll = () => {
@@ -90,17 +124,37 @@ export default function EditorPage() {
       .catch((e) => setError(String(e.message)))
       .finally(() => setRerolling(false));
   };
-  const canSave = !!one && one.errors.length === 0 && !busy;
+  const canSave = (!!one && one.errors.length === 0 && !busy) || (!!group && group.every((p) => !p.errors.length) && !busy);
 
   useEffect(() => {
     if (code) api.questionLog(code).then(setLog).catch(() => setLog(null));
     else setLog(null);
   }, [code, question?.version, question?.status]);
 
+  const saveGroup = async (status?: Status) => {
+    if (passage) {
+      const p = await api.savePassage(passage.code, source, status);
+      setPassage(p);
+      setSource(p.source);
+      setMessage(`Đã lưu đoạn văn ${p.code} (${p.members.length} câu).`);
+      if (code) setQuestion(await api.getQuestion(code).catch(() => question!));
+      if (code && !p.members.some((m) => m.code === code) && p.members.length) navigate(`/cau/${encodeURIComponent(p.members[0].code)}`, { replace: true });
+      return;
+    }
+    const r = await api.importCommit({ source, status });
+    if (!r.added.length) throw new Error(r.duplicates ? "Các câu của đoạn văn đã có trong ngân hàng." : "Không lưu được câu nào.");
+    setMessage(`Đã tạo đoạn văn với ${r.added.length} câu.`);
+    navigate(`/cau/${encodeURIComponent(r.added[0])}`);
+  };
+
   const save = async (status?: Status) => {
     setBusy(true);
     setError("");
     try {
+      if (group) {
+        await saveGroup(status);
+        return;
+      }
       const q = code ? await api.updateQuestion(code, source, status) : await api.createQuestion(source, status);
       setQuestion(q);
       setSource(q.ex_source);
@@ -173,7 +227,7 @@ export default function EditorPage() {
     <div className="editor-page">
       <div className="editor-head">
         <Link to="/">‹ Ngân hàng</Link>
-        <h2>{code ? `Sửa câu ${code}` : "Soạn câu mới"}</h2>
+        <h2>{passage ? `Sửa đoạn văn ${passage.code}` : code ? `Sửa câu ${code}` : "Soạn câu mới"}</h2>
         {question && (
           <span className={`badge ${question.status === "draft" ? "draft" : "approved"}`}>
             {question.status === "draft" ? "Nháp" : "Đã duyệt"} · phiên bản {question.version}
@@ -188,15 +242,20 @@ export default function EditorPage() {
             Lưu và duyệt
           </button>
         )}
+        {!code && (
+          <button onClick={() => setSource(NEW_PASSAGE)} title="Một đoạn văn dùng chung cho nhiều câu (điền từ, đọc hiểu)">
+            Mẫu đoạn văn
+          </button>
+        )}
         <button disabled={!one || busy} onClick={previewPdf}>
           Xem PDF
         </button>
-        {code && question && !question.params && (
+        {code && question && !question.params && !passage && (
           <Link className="button" to={`/sinh/bien-the/${encodeURIComponent(code)}`} title="Soạn thêm câu cùng dạng, khác số liệu">
             Sinh biến thể
           </Link>
         )}
-        {code && question && !question.params && question.status === "approved" && (question.type === "mcq" || question.type === "short") && (
+        {code && question && !question.params && !passage && question.status === "approved" && (question.type === "mcq" || question.type === "short") && (
           <button
             title="Claude viết lại câu này thành câu tham số (đổi số mỗi lần ra đề)"
             onClick={() => {
@@ -225,7 +284,21 @@ export default function EditorPage() {
           Cảnh báo lúc sinh: {question.check_note}. Sửa và lưu lại câu thì cảnh báo này tự mất.
         </div>
       )}
-      {question && code && (
+      {passage && (
+        <div className="variant-strip">
+          <span className="muted small">
+            Câu {code} thuộc đoạn văn <b>{passage.code}</b> ({passage.members.length} câu). Mã nguồn bên trái là cả cụm: sửa đoạn văn, sửa
+            từng câu, thêm câu (khối ex không có @id) hoặc bỏ câu khỏi đoạn.
+          </span>
+          {passage.members.map((m) => (
+            <Link key={m.code} to={`/cau/${encodeURIComponent(m.code)}`} className={`tag ${m.code === code ? "current" : ""} ${m.status === "draft" ? "is-draft" : ""}`}>
+              {m.code}
+              {m.status === "draft" && " (nháp)"}
+            </Link>
+          ))}
+        </div>
+      )}
+      {question && code && !passage && (
         <div className="variant-strip">
           {question.variant_group ? (
             <>
@@ -287,8 +360,46 @@ export default function EditorPage() {
           </details>
         </div>
         <div className="preview-pane">
-          {parsed && parsed.length !== 1 && (
-            <div className="alert error">Cần đúng một khối \begin&#123;ex&#125;…\end&#123;ex&#125;, hiện có {parsed.length}.</div>
+          {parsed && parsed.length !== 1 && !group && (
+            <div className="alert error">
+              Cần đúng một khối \begin&#123;ex&#125;…\end&#123;ex&#125; (hoặc một cụm \begin&#123;doanvan&#125;…), hiện có {parsed.length}.
+            </div>
+          )}
+          {group && group[0].passage && (
+            <div className="passage-group">
+              <div className="meta">
+                <span className="badge">Đoạn văn {group[0].passage.code ?? "mới"} · {group.length} câu</span>
+                {group[0].tags.map((t) => (
+                  <span key={t.join("/")} className="tag">
+                    {t.join(" › ")}
+                  </span>
+                ))}
+              </div>
+              <PassageView instruction={group[0].passage.instruction} content={group[0].passage.content} />
+              {group.map((p, i) => (
+                <div key={i} className="passage-q">
+                  <div className="meta">
+                    <b>Câu {i + 1}</b>
+                    <span className="badge">{typeLabel(p.type)}</span>
+                    <span className={`badge level-${p.level ?? "none"}`}>{levelLabel(p.level)}</span>
+                    {p.code && <span className="badge">Mã: {p.code}</span>}
+                  </div>
+                  {p.errors.map((e) => (
+                    <div key={e} className="alert error">
+                      Lỗi: {e}
+                    </div>
+                  ))}
+                  {p.warnings
+                    .filter((w) => w !== "chưa gắn thẻ lớp/chủ đề" || i === 0)
+                    .map((w) => (
+                      <div key={w} className="alert warn">
+                        Cảnh báo: {w}
+                      </div>
+                    ))}
+                  <QuestionView type={p.type} stem={p.stem} choices={p.choices} shortAnswer={p.short_answer} solution={p.solution} />
+                </div>
+              ))}
+            </div>
           )}
           {one && (
             <>

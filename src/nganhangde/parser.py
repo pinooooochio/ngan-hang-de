@@ -14,6 +14,11 @@ Mỗi câu nằm trong một khối ``\\begin{ex} ... \\end{ex}``:
 - ``\\shortans{...}``: trả lời ngắn.
 - Chỉ có ``\\loigiai``: tự luận.
 - ``\\Pin`` trong một lựa chọn: giữ cố định vị trí khi đảo.
+
+Đoạn văn dùng chung (đọc hiểu, điền từ): các câu đặt trong ``\\begin{doanvan}[hướng dẫn] ... \\end{doanvan}``,
+phần chữ trước câu đầu tiên là đoạn văn, ``\\cho{k}`` là chỗ trống ứng với câu thứ k của đoạn. Dòng chú thích
+ngay trước ``\\begin{doanvan}`` (``% @doanvan: D-000001 ; @tags: ... ; @level: ...``) áp dụng cho mọi câu trong
+đoạn; mỗi câu vẫn có dòng chú thích riêng (ghi đè).
 """
 
 from __future__ import annotations
@@ -26,6 +31,8 @@ from dataclasses import dataclass, field
 from .models import Level, QuestionType
 
 BLOCK_RE = re.compile(r"\\begin\{ex\}(.*?)\\end\{ex\}", re.DOTALL)
+PASSAGE_RE = re.compile(r"\\begin\{doanvan\}(.*?)\\end\{doanvan\}", re.DOTALL)
+BLANK_RE = re.compile(r"\\cho\{\s*(\d*)\s*\}")
 META_RE = re.compile(r"^\s*%\s*(@.*)$", re.MULTILINE)
 EX_ID_RE = re.compile(r"%\s*\[\s*(\d[A-Z]\d[A-Z]\d(?:-\d+)?)\s*\]")
 TRUE_RE = re.compile(r"\\True(?![A-Za-z])\s*")
@@ -55,6 +62,24 @@ class ParsedChoice:
 
 
 @dataclass
+class ParsedPassage:
+    """Đoạn văn dùng chung của một nhóm câu."""
+
+    line: int
+    content: str
+    instruction: str = ""
+    code: str | None = None  # mã đoạn đã có (D-000001), dùng khi sửa
+    size: int = 0  # số câu trong đoạn
+    saved_code: str | None = None  # mã sau khi lưu (các câu cùng đoạn dùng chung một bản ghi)
+
+    def content_hash(self) -> str:
+        return hashlib.sha256(normalize(self.content).encode()).hexdigest()
+
+    def blanks(self) -> list[int]:
+        return [int(m) for m in BLANK_RE.findall(self.content) if m]
+
+
+@dataclass
 class ParsedQuestion:
     line: int
     type: QuestionType
@@ -68,6 +93,8 @@ class ParsedQuestion:
     ex_id: str | None = None
     source: str | None = None
     params: str | None = None  # câu tham số: các dòng % @thamso / @dieukien / @tinh
+    passage: ParsedPassage | None = None  # đoạn văn dùng chung (nếu câu nằm trong \\begin{doanvan})
+    passage_pos: int | None = None  # thứ tự câu trong đoạn (1, 2...)
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -79,6 +106,9 @@ class ParsedQuestion:
         parts = [normalize(self.stem)] + sorted(normalize(c.content) for c in self.choices)
         if self.params:
             parts.append(normalize(self.params))
+        if self.passage is not None:
+            # câu điền từ thường chỉ có phương án: phân biệt bằng đoạn văn và vị trí trong đoạn
+            parts += [self.passage.content_hash(), str(self.passage_pos)]
         return hashlib.sha256("\x1f".join(parts).encode()).hexdigest()
 
 
@@ -225,15 +255,18 @@ def split_tags(value: str) -> list[list[str]]:
     return out
 
 
-def parse_block(raw: str, preamble: str, line: int) -> ParsedQuestion:
-    meta = parse_meta(preamble)
+def parse_block(raw: str, preamble: str, line: int, defaults: dict[str, str] | None = None,
+                passage: ParsedPassage | None = None, pos: int | None = None) -> ParsedQuestion:
+    meta = dict(defaults or {})
+    meta.update(parse_meta(preamble))
     meta.update(parse_meta(raw))
     ex_id_match = EX_ID_RE.search(raw)
     body = strip_comments(raw)
 
     macros = find_top_macros(body)
     stem_end = macros[0][1] if macros else len(body)
-    q = ParsedQuestion(line=line, type=QuestionType.ESSAY, stem=clean(body[:stem_end]))
+    q = ParsedQuestion(line=line, type=QuestionType.ESSAY, stem=clean(body[:stem_end]), passage=passage,
+                       passage_pos=pos)
 
     seen: set[str] = set()
     pos_after = stem_end
@@ -289,14 +322,23 @@ def parse_block(raw: str, preamble: str, line: int) -> ParsedQuestion:
 
     from .params import find_lines
 
-    q.params = find_lines(preamble + "\n" + raw)
+    q.params = find_lines(preamble + "\n" + raw) if passage is None else None
     validate(q)
     return q
 
 
 def validate(q: ParsedQuestion) -> None:
-    if not q.stem:
+    if not q.stem and q.passage is None:  # câu điền từ trong đoạn văn có thể chỉ có phương án
         q.errors.append("đề bài trống")
+    if q.passage is not None and q.passage_pos == 1:
+        blanks = q.passage.blanks()
+        bad = sorted({k for k in blanks if not 1 <= k <= q.passage.size})
+        if bad:
+            q.warnings.append(f"đoạn văn có chỗ trống {', '.join(map(str, bad))} nhưng chỉ có {q.passage.size} câu")
+        if len(blanks) != len(set(blanks)):
+            q.warnings.append("đoạn văn có chỗ trống trùng số")
+        if not q.passage.content:
+            q.errors.append("đoạn văn trống")
     if q.type == QuestionType.MCQ:
         if len(q.choices) != 4:
             q.errors.append(f"trắc nghiệm cần 4 lựa chọn, có {len(q.choices)}")
@@ -361,16 +403,94 @@ def unescape_html(text: str) -> str:
     return html.unescape(text).replace("\xa0", " ")
 
 
+def _comment_lines_before(text: str, pos: int) -> str:
+    """Các dòng chú thích liền ngay trước vị trí `pos`."""
+    lines = text[:pos].rstrip().splitlines()
+    out = []
+    for ln in reversed(lines):
+        if ln.strip().startswith("%"):
+            out.append(ln)
+        else:
+            break
+    return "\n".join(reversed(out))
+
+
+def _read_option(s: str, i: int) -> tuple[str, int]:
+    """Tham số tuỳ chọn [...] tại vị trí i (bỏ khoảng trắng), cân ngoặc vuông và nhọn."""
+    j = i
+    while j < len(s) and s[j] in " \t":
+        j += 1
+    if j >= len(s) or s[j] != "[":
+        return "", i
+    depth, k = 0, j
+    while k < len(s):
+        ch = s[k]
+        if ch == "\\":
+            k += 2
+            continue
+        if ch in "[{":
+            depth += 1
+        elif ch in "]}":
+            depth -= 1
+            if depth == 0:
+                return s[j + 1:k], k + 1
+        k += 1
+    return "", i
+
+
+def _passages(text: str) -> list[tuple[int, int, ParsedPassage, dict[str, str]]]:
+    """Các vùng \\begin{doanvan}...\\end{doanvan}: (đầu, cuối, đoạn văn, siêu dữ liệu chung)."""
+    masked = mask_comments(text)
+    out = []
+    for m in PASSAGE_RE.finditer(masked):
+        inner_start = m.start(1)
+        instruction, body_start = _read_option(text, inner_start)
+        first_ex = masked.find("\\begin{ex}", body_start, m.end(1))
+        head = text[body_start:first_ex if first_ex != -1 else m.end(1)]
+        # bỏ các dòng chú thích ở cuối (siêu dữ liệu của câu đầu tiên)
+        content = clean(strip_comments(head))
+        meta = parse_meta(_comment_lines_before(text, m.start()))
+        code = meta.pop("doanvan", None) or None
+        meta.pop("id", None)
+        pp = ParsedPassage(line=text.count("\n", 0, m.start()) + 1, content=content,
+                           instruction=clean(instruction), code=code)
+        out.append((m.start(), m.end(), pp, meta))
+    return out
+
+
 def parse_text(text: str) -> list[ParsedQuestion]:
     text = unescape_html(text)
+    regions = _passages(text)
+    blocks = list(_blocks(text))
+    for start, end, pp, _ in regions:
+        pp.size = sum(1 for m, _ in blocks if start <= m.start() < end)
     out = []
-    for m, preamble in _blocks(text):
+    pos_in: dict[int, int] = {}
+    for m, preamble in blocks:
         line = text.count("\n", 0, m.start()) + 1
-        out.append(parse_block(text[m.start(1):m.end(1)], preamble, line))
+        region = next((r for r in regions if r[0] <= m.start() < r[1]), None)
+        if region is None:
+            out.append(parse_block(text[m.start(1):m.end(1)], preamble, line))
+            continue
+        start, _, pp, defaults = region
+        pos_in[start] = pos_in.get(start, 0) + 1
+        out.append(parse_block(text[m.start(1):m.end(1)], preamble, line, defaults, pp, pos_in[start]))
     return out
 
 
 def split_blocks(text: str) -> list[str]:
-    """Tách văn bản thành mã nguồn từng câu (dòng chú thích siêu dữ liệu + khối ex)."""
+    """Tách văn bản thành mã nguồn từng câu (dòng chú thích siêu dữ liệu + khối ex). Một đoạn văn dùng chung
+    (\\begin{doanvan}...\\end{doanvan}) là một khối, gồm mọi câu của đoạn."""
     text = unescape_html(text)
-    return [f"{preamble}\n{text[m.start():m.end()]}".strip() + "\n" for m, preamble in _blocks(text)]
+    regions = _passages(text)
+    out = []
+    done: set[int] = set()
+    for m, preamble in _blocks(text):
+        region = next((r for r in regions if r[0] <= m.start() < r[1]), None)
+        if region is None:
+            out.append(f"{preamble}\n{text[m.start():m.end()]}".strip() + "\n")
+        elif region[0] not in done:
+            done.add(region[0])
+            head = _comment_lines_before(text, region[0])
+            out.append(f"{head}\n{text[region[0]:region[1]]}".strip() + "\n")
+    return out

@@ -64,6 +64,8 @@ function textToHtml(s: string): string {
   // chỗ trống điền từ (đề Tiếng Anh): \underline{\hspace{2cm}} thành một đoạn gạch dưới
   const width = (a: string) => (/^\s*\d*\.?\d+\s*(cm|mm|em|ex|pt|in)\s*$/.test(a) ? a.replace(/\s+/g, "") : "2cm");
   t = t.replace(/\\underline\{\s*\\hspace\*?\{([^{}]*)\}\s*\}/g, (_, a) => `<span class="tex-blank" style="width:${width(a)}"></span>`);
+  // chỗ trống đánh số trong đoạn văn: \cho{13} thành "(13) ____", \cho{} chỉ còn chỗ trống
+  t = replaceCommand(t, "cho", 1, ([a]) => `${a.trim() ? `<b>(${a.trim()})</b>&nbsp;` : ""}<span class="tex-blank" style="width:1.6cm"></span>`);
   t = replaceCommand(t, "hspace\\*?", 1, ([a]) => `<span class="tex-space" style="width:${width(a)}"></span>`);
   t = t.replace(/\\(dotfill|hrulefill)(?![A-Za-z])/g, '<span class="tex-blank" style="width:3cm"></span>');
   t = replaceCommand(t, "underline", 1, ([a]) => `<u>${a}</u>`);

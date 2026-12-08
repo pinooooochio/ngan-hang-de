@@ -63,7 +63,7 @@ def _prepare(data: dict) -> dict:
     """Thêm các trường tiện cho template: chỉ số đáp án đúng (1..4), số thứ tự câu."""
     for sec in data["sections"]:
         for n, q in enumerate(sec["questions"], 1):
-            q["number"] = n
+            q.setdefault("number", n)  # đề mới đã đánh số sẵn (có thể liên tục cả đề)
             q["correct_index"] = next((i + 1 for i, c in enumerate(q["choices"]) if c["correct"]), 0)
     return data
 

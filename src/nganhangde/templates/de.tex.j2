@@ -17,8 +17,14 @@
 <% for sec in v.sections %>
 \phan{<< sec.name | tex >><% if sec.points %> {\normalfont\itshape(mỗi câu << sec.points >> điểm)}<% endif %>}
 <% for q in sec.questions %>
+<% if q.get('passage') %>
+\huongdan{<< q.passage.instruction >>}
+\begin{doanvan}
+<< q.passage.content >>
+\end{doanvan}
+<% endif %>
 % @@CAU << q.code >>
-\cau << q.stem >>
+\causo{<< q.number >>} << q.stem >>
 <% if q.type == "mcq" %>
 \luachon[<< q.correct_index if solutions else 0 >>]<% for c in q.choices %>{<< c.content >>}<% endfor %>
 <% elif q.type == "tf" %>

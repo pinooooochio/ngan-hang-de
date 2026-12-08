@@ -432,6 +432,35 @@ Ví dụ một câu tìm lỗi sai (gạch chân bốn phần, phương án là 
   "would visit". Các phần còn lại đúng: "the following week" là cách đổi của "next week".}
 \end{ex}
 
+# Câu theo đoạn văn (đọc hiểu, điền từ vào đoạn văn)
+
+Khi chủ đề hoặc dạng câu là đọc hiểu, điền từ vào đoạn văn (cloze), sắp xếp câu thành đoạn, thông báo /
+quảng cáo, viết theo CỤM: một đoạn văn dùng chung cho nhiều câu, đặt trong \begin{doanvan}...\end{doanvan}.
+Dòng thẻ đặt một lần ngay trước \begin{doanvan} và áp dụng cho mọi câu trong cụm:
+
+% @tags: Tiếng Anh 12 / Đọc hiểu / Điền từ vào đoạn văn / Thông báo, quảng cáo ; @level: TH
+\begin{doanvan}[Read the following announcement and mark the letter A, B, C or D to indicate the option that best fits each of the numbered blanks.]
+  <đoạn văn tiếng Anh; chỗ trống thứ k viết \cho{k}, k = 1, 2, 3, ... theo thứ tự câu trong cụm>
+
+\begin{ex}
+  \choice{...}{\True ...}{...}{...}
+  \loigiai{<lời giải tiếng Việt cho chỗ trống 1>}
+\end{ex}
+\begin{ex}
+  ...
+\end{ex}
+\end{doanvan}
+
+- Phần trong ngoặc vuông là dòng hướng dẫn bằng tiếng Anh, in nghiêng trước đoạn văn.
+- Điền từ: mỗi chỗ trống \cho{k} ứng với câu thứ k trong cụm; đề bài của câu để trống, chỉ có \choice.
+  Đọc hiểu: đoạn văn không có chỗ trống; mỗi câu có đề bài là câu hỏi về đoạn văn
+  (ví dụ "Which of the following is TRUE according to the passage?", "The word ‘X’ in paragraph 2 is
+  closest in meaning to \underline{\hspace{2cm}}."); có thể đánh dấu đoạn bằng (I), (II)... hoặc
+  "Paragraph 1"... nếu câu hỏi cần.
+- Mỗi cụm có 5 đến 8 câu (điền từ thường 5–6, đọc hiểu 8), đoạn văn khoảng 150–300 từ (IELTS có thể dài hơn).
+  Tổng số câu của các cụm bằng số câu được yêu cầu; nếu số câu yêu cầu nhỏ hơn 5 thì làm một cụm đúng số câu đó.
+- Mọi câu trong một cụm cùng mức độ ghi ở dòng thẻ; không ghi @id hay mã đoạn văn.
+
 # Mức độ nhận thức
 
 - NB (Nhận biết): nhận ra từ, cấu trúc, quy tắc quen thuộc; ngữ cảnh ngắn, đáp án rõ.
@@ -699,6 +728,8 @@ def variant_params(session: Session, code: str, count: int = 5) -> dict:
     q = bank.get_question(session, code)
     if q is None:
         raise GenError(f"không có câu {code}")
+    if q.passage_code:
+        raise GenError(f"câu {code} thuộc đoạn văn {q.passage_code}, chưa sinh biến thể từng câu được")
     names = bank.tag_names(q.tags[0]) if q.tags else []
     if not names:
         raise GenError(f"câu {code} chưa gắn thẻ lớp/chủ đề")
@@ -838,6 +869,8 @@ def plan_variants(session: Session, questions: list[Question], computational_onl
             skipped.append({"code": q.code, "reason": "chưa duyệt"})
         elif q.params:
             skipped.append({"code": q.code, "reason": "câu tham số (đã tự đổi số mỗi lần ra đề)"})
+        elif q.passage_code:
+            skipped.append({"code": q.code, "reason": f"câu thuộc đoạn văn {q.passage_code}"})
         elif not q.tags:
             skipped.append({"code": q.code, "reason": "chưa gắn thẻ lớp / chủ đề"})
         elif computational_only and q.type in (QuestionType.ESSAY, QuestionType.TRUE_FALSE):
@@ -945,7 +978,8 @@ def check_output(session: Session, params: dict, text: str) -> list[dict]:
     base = topic_names(p["grade"], p["topic"])
     text = strip_fences(text)
     parsed = parse_text(text)
-    chunks = split_blocks(text)
+    # một khối đoạn văn chứa nhiều câu: lặp khối cho từng câu để chunks[i] ứng với parsed[i]
+    chunks = [c for chunk in split_blocks(text) for c in [chunk] * max(1, len(parse_text(chunk)))]
     lines = [kiemtra.find_line(chunk) for chunk in chunks]
     # biến thể: câu gốc của từng câu (một câu gốc, hoặc nhiều câu gốc nhận ra qua dòng @bienthe)
     originals: dict[str, Question] = {}
@@ -977,6 +1011,8 @@ def check_output(session: Session, params: dict, text: str) -> list[dict]:
             level, qtype = Level(p["level"]), QuestionType(p["type"])
         pq.code = None  # mã và nguồn do hệ thống đặt
         pq.source = None
+        if pq.passage is not None:
+            pq.passage.code = pq.passage.saved_code = None  # mã đoạn văn cũng do hệ thống đặt
         pq.level = level
         dang = p["dang"]
         if not dang:
