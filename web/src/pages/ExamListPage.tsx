@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type ExamSummary } from "../api";
+import { useSubject } from "../subject";
 
 export function buildSummary(b: ExamSummary["builds"]) {
   const total = b.pending + b.running + b.done + b.failed;
@@ -10,8 +11,10 @@ export function buildSummary(b: ExamSummary["builds"]) {
 }
 
 export default function ExamListPage() {
-  const [exams, setExams] = useState<ExamSummary[] | null>(null);
+  const [all, setExams] = useState<ExamSummary[] | null>(null);
   const [error, setError] = useState("");
+  const { mon } = useSubject();
+  const exams = all?.filter((e) => (e.mon ?? "Toán") === mon) ?? null;
 
   useEffect(() => {
     api
@@ -23,7 +26,7 @@ export default function ExamListPage() {
   return (
     <div className="exam-list">
       <div className="editor-head">
-        <h2>Kho đề</h2>
+        <h2>Kho đề · {mon}</h2>
         <span className="spacer" />
         <Link to="/de/moi" className="button primary">
           Ghép đề mới
@@ -32,7 +35,7 @@ export default function ExamListPage() {
       {error && <div className="alert error">{error}</div>}
       {exams && exams.length === 0 && (
         <div className="empty">
-          Chưa có đề nào. <Link to="/de/moi">Ghép đề đầu tiên</Link>.
+          Chưa có đề {mon} nào. <Link to="/de/moi">Ghép đề đầu tiên</Link>.
         </div>
       )}
       {exams && exams.length > 0 && (

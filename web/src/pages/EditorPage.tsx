@@ -9,8 +9,24 @@ import { PICKED_KEY } from "./BulkVariantPage";
 import QuestionView from "../components/QuestionView";
 import { useAuth } from "../auth";
 import { LogTable } from "./LogPage";
+import { useSubject } from "../subject";
+
+/** Câu mới môn Tiếng Anh: đề và phương án tiếng Anh, lời giải tiếng Việt. */
+const NEW_EN = String.raw`% Điền thẻ theo dạng "Tiếng Anh 12 / Ngữ pháp / Tên chủ đề / Dạng câu"; mức độ: NB, TH, VD hoặc VDC
+% @tags:  ; @level: NB
+\begin{ex}
+  She \underline{\hspace{2cm}} to school by bus every day.
+  \choice
+    {\True goes}
+    {go}
+    {is going}
+    {went}
+  \loigiai{Lời giải bằng tiếng Việt: dấu hiệu "every day" dùng thì hiện tại đơn, chủ ngữ số ít nên "goes".}
+\end{ex}
+`;
 
 export default function EditorPage() {
+  const { english } = useSubject();
   const { code } = useParams();
   const navigate = useNavigate();
   const [source, setSource] = useState("");
@@ -45,8 +61,10 @@ export default function EditorPage() {
         .catch((e) => setError(String(e.message)));
     } else {
       setQuestion(null);
-      api.template().then((t) => setSource(t.source));
+      if (english) setSource(NEW_EN);
+      else api.template().then((t) => setSource(t.source));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code]);
 
   // Phân tích lại sau mỗi lần ngừng gõ 400 ms để xem trước

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { useFollowSubject, useSubject } from "../subject";
 import {
   api,
   LEVELS,
@@ -14,7 +15,7 @@ import {
 } from "../api";
 import SpaceOption from "../components/SpaceOption";
 
-type Grade = { ten: string; slug: string; topics: TheoryTopicSummary[] };
+type Grade = { ten: string; slug: string; mon?: string; topics: TheoryTopicSummary[] };
 type Part = TopicDocConfig["parts"][number];
 
 function Counts({ value, onChange }: { value: LevelCounts; onChange: (v: LevelCounts) => void }) {
@@ -45,7 +46,10 @@ function avail(q: Record<Level, number> | undefined) {
 export default function TopicDocNewPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const [grades, setGrades] = useState<Grade[]>([]);
+  const [allGrades, setGrades] = useState<Grade[]>([]);
+  const { mon } = useSubject();
+  const grades = allGrades.filter((g) => (g.mon ?? "Toán") === mon);
+  useFollowSubject(params.get("chude"), "/chuyen-de/moi");
   const [title, setTitle] = useState("");
   const [parts, setParts] = useState<Part[]>([]);
   const [levels, setLevels] = useState<LevelCounts>({ NB: 2, TH: 2, VD: 1, VDC: 0 });
@@ -132,7 +136,7 @@ export default function TopicDocNewPage() {
     <div className="topic-doc-new">
       <div className="editor-head">
         <Link to="/chuyen-de">‹ Chuyên đề</Link>
-        <h2>Tạo chuyên đề</h2>
+        <h2>Tạo chuyên đề · {mon}</h2>
       </div>
       <p className="hint">
         Chuyên đề gồm lý thuyết đã duyệt của các chủ đề (kiến thức chung, rồi từng dạng bài: phương pháp, ví dụ, lưu ý) và

@@ -1,0 +1,488 @@
+# Khung chương trình môn Tiếng Anh: lớp 10–12 (THPT), IELTS, tiếng Anh đại học, tiếng Anh chuyên ngành.
+# Chia theo chuyên đề kiến thức: Lớp / Phần (Ngữ âm, Ngữ pháp, Từ vựng, Giao tiếp, Đọc hiểu, Viết) /
+# Chủ đề / Dạng câu ("Tiếng Anh 12 / Ngữ pháp / Đảo ngữ / Viết lại câu").
+# Tên lớp phải khác tên lớp môn Toán: môn của một câu suy ra từ gốc thẻ (Tiếng Anh 10, IELTS...).
+# Các trường giống file chuong-trinh.toml; mỗi [[lop]] trong file này thuộc môn `mon` ở đầu file.
+
+mon = "Tiếng Anh"
+
+[[lop]]
+ten = "Tiếng Anh 10"
+bac = "THPT"
+
+  [[lop.chuong]]
+  ten = "Ngữ âm"
+
+    [[lop.chuong.chu_de]]
+    ten = "Phát âm"
+    dang = ["Phát âm nguyên âm", "Phát âm phụ âm", "Phát âm đuôi -s/-es và -ed"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Trọng âm"
+    dang = ["Trọng âm từ hai âm tiết", "Trọng âm từ ba âm tiết trở lên"]
+
+  [[lop.chuong]]
+  ten = "Ngữ pháp"
+
+    [[lop.chuong.chu_de]]
+    ten = "Thì hiện tại đơn và hiện tại tiếp diễn"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Thì quá khứ đơn và quá khứ tiếp diễn"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Thì hiện tại hoàn thành"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Thì tương lai (will và be going to)"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Câu bị động"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Câu ghép và liên từ"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "So sánh của tính từ và trạng từ"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Động từ khuyết thiếu"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Danh động từ và động từ nguyên mẫu"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Mệnh đề quan hệ"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Câu điều kiện loại 1 và loại 2"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+  [[lop.chuong]]
+  ten = "Từ vựng"
+
+    [[lop.chuong.chu_de]]
+    ten = "Từ vựng theo chủ điểm"
+    dang = ["Gia đình và cuộc sống", "Âm nhạc và giải trí", "Dịch vụ cộng đồng", "Phát minh", "Bình đẳng giới", "Bảo vệ môi trường", "Du lịch sinh thái", "Học tập trực tuyến"]
+    ghi_chu = "Chủ điểm theo chương trình lớp; câu hỏi chọn từ đúng nghĩa trong ngữ cảnh."
+
+    [[lop.chuong.chu_de]]
+    ten = "Cấu tạo từ"
+    dang = ["Từ loại", "Tiền tố và hậu tố"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Cụm động từ và kết hợp từ"
+    dang = ["Cụm động từ", "Kết hợp từ (collocation)", "Thành ngữ"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Từ đồng nghĩa và trái nghĩa"
+    dang = ["Từ đồng nghĩa", "Từ trái nghĩa"]
+
+  [[lop.chuong]]
+  ten = "Giao tiếp"
+
+    [[lop.chuong.chu_de]]
+    ten = "Chức năng giao tiếp"
+    dang = ["Hoàn thành hội thoại ngắn", "Lời mời, đề nghị và đáp lại", "Đồng ý và phản đối", "Khen, cảm ơn, xin lỗi"]
+
+  [[lop.chuong]]
+  ten = "Đọc hiểu"
+
+    [[lop.chuong.chu_de]]
+    ten = "Điền từ vào đoạn văn"
+    dang = ["Thông báo, quảng cáo", "Tờ rơi", "Đoạn văn"]
+    ghi_chu = "Văn bản ngắn có chỗ trống đánh số, mỗi chỗ trống một câu hỏi bốn phương án."
+
+    [[lop.chuong.chu_de]]
+    ten = "Điền câu vào đoạn văn"
+    dang = ["Điền câu, cụm từ vào chỗ trống"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Đọc hiểu đoạn văn"
+    dang = ["Ý chính, tiêu đề", "Thông tin chi tiết", "Từ quy chiếu", "Từ đồng nghĩa, trái nghĩa trong ngữ cảnh", "Suy luận", "Vị trí câu", "Tóm tắt, diễn đạt lại câu"]
+
+  [[lop.chuong]]
+  ten = "Viết"
+
+    [[lop.chuong.chu_de]]
+    ten = "Sắp xếp câu"
+    dang = ["Hội thoại", "Lá thư, email", "Đoạn văn"]
+    ghi_chu = "Sắp xếp các câu a–e thành hội thoại, lá thư hoặc đoạn văn hợp lí."
+
+    [[lop.chuong.chu_de]]
+    ten = "Viết lại câu"
+    dang = ["Câu đồng nghĩa", "Kết hợp câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Viết đoạn văn"
+    dang = ["Đoạn văn ngắn", "Thư, email"]
+
+[[lop]]
+ten = "Tiếng Anh 11"
+bac = "THPT"
+
+  [[lop.chuong]]
+  ten = "Ngữ âm"
+
+    [[lop.chuong.chu_de]]
+    ten = "Phát âm"
+    dang = ["Phát âm nguyên âm", "Phát âm phụ âm", "Phát âm đuôi -s/-es và -ed"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Trọng âm"
+    dang = ["Trọng âm từ hai âm tiết", "Trọng âm từ ba âm tiết trở lên"]
+
+  [[lop.chuong]]
+  ten = "Ngữ pháp"
+
+    [[lop.chuong.chu_de]]
+    ten = "Thì quá khứ hoàn thành"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Động từ nối và động từ chỉ trạng thái"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Câu tường thuật"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Danh động từ và phân từ hoàn thành"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Động từ khuyết thiếu chỉ suy đoán"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Câu chẻ"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Mệnh đề quan hệ rút gọn"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Câu điều kiện loại 3 và câu điều kiện hỗn hợp"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Câu ước"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Mạo từ"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Câu hỏi đuôi"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+  [[lop.chuong]]
+  ten = "Từ vựng"
+
+    [[lop.chuong.chu_de]]
+    ten = "Từ vựng theo chủ điểm"
+    dang = ["Lối sống lành mạnh", "Khoảng cách thế hệ", "Thành phố thông minh", "ASEAN và Việt Nam", "Biến đổi khí hậu", "Bảo tồn di sản", "Giáo dục sau phổ thông", "Trí tuệ nhân tạo và tương lai"]
+    ghi_chu = "Chủ điểm theo chương trình lớp; câu hỏi chọn từ đúng nghĩa trong ngữ cảnh."
+
+    [[lop.chuong.chu_de]]
+    ten = "Cấu tạo từ"
+    dang = ["Từ loại", "Tiền tố và hậu tố"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Cụm động từ và kết hợp từ"
+    dang = ["Cụm động từ", "Kết hợp từ (collocation)", "Thành ngữ"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Từ đồng nghĩa và trái nghĩa"
+    dang = ["Từ đồng nghĩa", "Từ trái nghĩa"]
+
+  [[lop.chuong]]
+  ten = "Giao tiếp"
+
+    [[lop.chuong.chu_de]]
+    ten = "Chức năng giao tiếp"
+    dang = ["Hoàn thành hội thoại ngắn", "Lời mời, đề nghị và đáp lại", "Đồng ý và phản đối", "Khen, cảm ơn, xin lỗi"]
+
+  [[lop.chuong]]
+  ten = "Đọc hiểu"
+
+    [[lop.chuong.chu_de]]
+    ten = "Điền từ vào đoạn văn"
+    dang = ["Thông báo, quảng cáo", "Tờ rơi", "Đoạn văn"]
+    ghi_chu = "Văn bản ngắn có chỗ trống đánh số, mỗi chỗ trống một câu hỏi bốn phương án."
+
+    [[lop.chuong.chu_de]]
+    ten = "Điền câu vào đoạn văn"
+    dang = ["Điền câu, cụm từ vào chỗ trống"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Đọc hiểu đoạn văn"
+    dang = ["Ý chính, tiêu đề", "Thông tin chi tiết", "Từ quy chiếu", "Từ đồng nghĩa, trái nghĩa trong ngữ cảnh", "Suy luận", "Vị trí câu", "Tóm tắt, diễn đạt lại câu"]
+
+  [[lop.chuong]]
+  ten = "Viết"
+
+    [[lop.chuong.chu_de]]
+    ten = "Sắp xếp câu"
+    dang = ["Hội thoại", "Lá thư, email", "Đoạn văn"]
+    ghi_chu = "Sắp xếp các câu a–e thành hội thoại, lá thư hoặc đoạn văn hợp lí."
+
+    [[lop.chuong.chu_de]]
+    ten = "Viết lại câu"
+    dang = ["Câu đồng nghĩa", "Kết hợp câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Viết đoạn văn"
+    dang = ["Đoạn văn ngắn", "Thư, email"]
+
+[[lop]]
+ten = "Tiếng Anh 12"
+bac = "THPT"
+
+  [[lop.chuong]]
+  ten = "Ngữ âm"
+
+    [[lop.chuong.chu_de]]
+    ten = "Phát âm"
+    dang = ["Phát âm nguyên âm", "Phát âm phụ âm", "Phát âm đuôi -s/-es và -ed"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Trọng âm"
+    dang = ["Trọng âm từ hai âm tiết", "Trọng âm từ ba âm tiết trở lên"]
+
+  [[lop.chuong]]
+  ten = "Ngữ pháp"
+
+    [[lop.chuong.chu_de]]
+    ten = "Phối hợp thì"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Hoà hợp chủ ngữ và động từ"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Câu bị động nâng cao"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Câu tường thuật nâng cao"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Đảo ngữ"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Mệnh đề trạng ngữ"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Mệnh đề danh ngữ"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Câu điều kiện và câu ước"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Mạo từ và lượng từ"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Giới từ"
+    dang = ["Chọn đáp án đúng", "Tìm lỗi sai", "Viết lại câu"]
+
+  [[lop.chuong]]
+  ten = "Từ vựng"
+
+    [[lop.chuong.chu_de]]
+    ten = "Từ vựng theo chủ điểm"
+    dang = ["Cuộc sống ở đô thị", "Văn hoá và bản sắc", "Đời sống xanh", "Truyền thông đại chúng", "Thế giới việc làm", "Học tập suốt đời", "Nhân vật truyền cảm hứng", "Thiên nhiên hoang dã"]
+    ghi_chu = "Chủ điểm theo chương trình lớp; câu hỏi chọn từ đúng nghĩa trong ngữ cảnh."
+
+    [[lop.chuong.chu_de]]
+    ten = "Cấu tạo từ"
+    dang = ["Từ loại", "Tiền tố và hậu tố"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Cụm động từ và kết hợp từ"
+    dang = ["Cụm động từ", "Kết hợp từ (collocation)", "Thành ngữ"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Từ đồng nghĩa và trái nghĩa"
+    dang = ["Từ đồng nghĩa", "Từ trái nghĩa"]
+
+  [[lop.chuong]]
+  ten = "Giao tiếp"
+
+    [[lop.chuong.chu_de]]
+    ten = "Chức năng giao tiếp"
+    dang = ["Hoàn thành hội thoại ngắn", "Lời mời, đề nghị và đáp lại", "Đồng ý và phản đối", "Khen, cảm ơn, xin lỗi"]
+
+  [[lop.chuong]]
+  ten = "Đọc hiểu"
+
+    [[lop.chuong.chu_de]]
+    ten = "Điền từ vào đoạn văn"
+    dang = ["Thông báo, quảng cáo", "Tờ rơi", "Đoạn văn"]
+    ghi_chu = "Văn bản ngắn có chỗ trống đánh số, mỗi chỗ trống một câu hỏi bốn phương án."
+
+    [[lop.chuong.chu_de]]
+    ten = "Điền câu vào đoạn văn"
+    dang = ["Điền câu, cụm từ vào chỗ trống"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Đọc hiểu đoạn văn"
+    dang = ["Ý chính, tiêu đề", "Thông tin chi tiết", "Từ quy chiếu", "Từ đồng nghĩa, trái nghĩa trong ngữ cảnh", "Suy luận", "Vị trí câu", "Tóm tắt, diễn đạt lại câu"]
+
+  [[lop.chuong]]
+  ten = "Viết"
+
+    [[lop.chuong.chu_de]]
+    ten = "Sắp xếp câu"
+    dang = ["Hội thoại", "Lá thư, email", "Đoạn văn"]
+    ghi_chu = "Sắp xếp các câu a–e thành hội thoại, lá thư hoặc đoạn văn hợp lí."
+
+    [[lop.chuong.chu_de]]
+    ten = "Viết lại câu"
+    dang = ["Câu đồng nghĩa", "Kết hợp câu"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Viết đoạn văn"
+    dang = ["Đoạn văn ngắn", "Thư, email"]
+
+[[lop]]
+ten = "IELTS"
+bac = "Chứng chỉ"
+ghi_chu = "IELTS Academic: Reading, Writing, Speaking (chưa có Listening)"
+
+  [[lop.chuong]]
+  ten = "Reading"
+
+    [[lop.chuong.chu_de]]
+    ten = "Đọc hiểu thông tin"
+    dang = ["True / False / Not Given", "Yes / No / Not Given", "Multiple choice", "Short-answer questions"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Nối thông tin"
+    dang = ["Matching headings", "Matching information", "Matching features", "Matching sentence endings"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Hoàn thành thông tin"
+    dang = ["Sentence completion", "Summary completion", "Note, table và flow-chart completion", "Diagram label completion"]
+
+  [[lop.chuong]]
+  ten = "Writing"
+
+    [[lop.chuong.chu_de]]
+    ten = "Writing Task 1"
+    dang = ["Biểu đồ đường và biểu đồ cột", "Biểu đồ tròn và bảng số liệu", "Quy trình", "Bản đồ", "Biểu đồ kết hợp"]
+    ghi_chu = "Tả số liệu tối thiểu 150 từ."
+
+    [[lop.chuong.chu_de]]
+    ten = "Writing Task 2"
+    dang = ["Opinion (Agree or disagree)", "Discussion (Discuss both views)", "Advantages and disadvantages", "Problem and solution", "Two-part question"]
+    ghi_chu = "Bài luận tối thiểu 250 từ."
+
+  [[lop.chuong]]
+  ten = "Speaking"
+
+    [[lop.chuong.chu_de]]
+    ten = "Speaking"
+    dang = ["Part 1", "Part 2", "Part 3"]
+    ghi_chu = "Câu hỏi nói, làm như câu tự luận có bài mẫu."
+
+  [[lop.chuong]]
+  ten = "Từ vựng và ngữ pháp"
+
+    [[lop.chuong.chu_de]]
+    ten = "Từ vựng học thuật"
+    dang = ["Từ vựng theo chủ đề IELTS", "Paraphrase", "Collocation"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Ngữ pháp cho Writing"
+    dang = ["Câu phức", "Mệnh đề quan hệ", "Câu bị động", "Từ nối"]
+
+[[lop]]
+ten = "Tiếng Anh đại học"
+bac = "Đại học"
+ghi_chu = "Bản nháp, sửa theo đề cương học phần"
+
+  [[lop.chuong]]
+  ten = "Ngữ pháp và từ vựng"
+
+    [[lop.chuong.chu_de]]
+    ten = "Ngữ pháp tổng hợp"
+    dang = ["Thì động từ", "Câu bị động", "Mệnh đề quan hệ", "Câu điều kiện"]
+
+    [[lop.chuong.chu_de]]
+    ten = "Từ vựng học thuật"
+    dang = ["Từ vựng theo chủ đề", "Cấu tạo từ"]
+
+  [[lop.chuong]]
+  ten = "Đọc hiểu"
+
+    [[lop.chuong.chu_de]]
+    ten = "Đọc hiểu văn bản"
+    dang = ["Ý chính", "Thông tin chi tiết", "Suy luận", "Từ trong ngữ cảnh"]
+
+  [[lop.chuong]]
+  ten = "Viết"
+
+    [[lop.chuong.chu_de]]
+    ten = "Viết email và bài luận"
+    dang = ["Email", "Đoạn văn", "Bài luận ngắn"]
+
+  [[lop.chuong]]
+  ten = "Dịch"
+
+    [[lop.chuong.chu_de]]
+    ten = "Dịch Anh – Việt"
+    dang = ["Dịch câu", "Dịch đoạn văn"]
+
+[[lop]]
+ten = "Tiếng Anh chuyên ngành"
+bac = "Đại học"
+ghi_chu = "Bản nháp, sửa theo ngành đào tạo"
+
+  [[lop.chuong]]
+  ten = "Thuật ngữ"
+
+    [[lop.chuong.chu_de]]
+    ten = "Thuật ngữ chuyên ngành"
+    dang = ["Nghĩa của thuật ngữ", "Cấu tạo thuật ngữ"]
+
+  [[lop.chuong]]
+  ten = "Đọc hiểu"
+
+    [[lop.chuong.chu_de]]
+    ten = "Đọc hiểu tài liệu chuyên ngành"
+    dang = ["Ý chính", "Thông tin chi tiết", "Từ trong ngữ cảnh"]
+
+  [[lop.chuong]]
+  ten = "Dịch"
+
+    [[lop.chuong.chu_de]]
+    ten = "Dịch tài liệu"
+    dang = ["Dịch Anh – Việt", "Dịch Việt – Anh"]
+
+  [[lop.chuong]]
+  ten = "Viết"
+
+    [[lop.chuong.chu_de]]
+    ten = "Viết email và báo cáo"
+    dang = ["Email công việc", "Báo cáo ngắn", "Tóm tắt (abstract)"]

@@ -17,6 +17,7 @@ import {
 } from "../api";
 import { bankLink } from "../components/GenHistory";
 import { TagSelect } from "../components/TagTree";
+import { useSubject } from "../subject";
 import QuestionView from "../components/QuestionView";
 import { GenItems } from "./GeneratePage";
 
@@ -41,6 +42,10 @@ export default function BulkVariantPage() {
   const [scope, setScope] = useState<Scope>(picked.length ? "picked" : "search");
   const [query, setQuery] = useState("");
   const [tags, setTags] = useState<TagNode[]>([]);
+  const { inMon, english } = useSubject();
+  useEffect(() => {
+    if (english) setConv(false);
+  }, [english]);
   const [exams, setExams] = useState<ExamSummary[]>([]);
   const [cur, setCur] = useState<Curriculum | null>(null);
   const [tag, setTag] = useState("");
@@ -241,12 +246,14 @@ export default function BulkVariantPage() {
           >
             Sinh biến thể
           </button>
-          <button
-            className={conv ? "active" : ""}
-            onClick={() => setConv(true)}
-          >
-            Chuyển thành câu tham số
-          </button>
+          {!english && (
+            <button
+              className={conv ? "active" : ""}
+              onClick={() => setConv(true)}
+            >
+              Chuyển thành câu tham số
+            </button>
+          )}
         </div>
       </div>
       {conv ? (
@@ -335,7 +342,7 @@ export default function BulkVariantPage() {
           )}
           {scope === "topic" && (
             <TagSelect
-              tags={tags}
+              tags={tags.filter((t) => inMon(t.path))}
               value={tag}
               onChange={setTag}
               placeholder="Chọn chủ đề hoặc dạng"

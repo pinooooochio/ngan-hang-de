@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   api,
@@ -18,6 +18,7 @@ import {
 } from "../api";
 import { TagSelect } from "../components/TagTree";
 import ExamTopicPicker, { type Counts, type PickedTag } from "../components/ExamTopicPicker";
+import { useSubject } from "../subject";
 import SpaceOption from "../components/SpaceOption";
 import { useAuth } from "../auth";
 import Tex from "../components/Tex";
@@ -74,6 +75,11 @@ const THPT_2025: Section[] = [
   { name: `PHẦN III. ${SECTION_NAMES.short}`, type: "short", points: 0.5, rows: anyRow(6), ids: [] },
 ];
 
+/** Đề thi tốt nghiệp THPT môn Tiếng Anh từ 2025: 40 câu trắc nghiệm, 50 phút. */
+const THPT_2025_ANH: Section[] = [{ name: `PHẦN I. ${SECTION_NAMES.mcq}`, type: "mcq", points: 0.25, rows: anyRow(40), ids: [] }];
+const defaultFrame = (mon: string) => (mon === "Tiếng Anh" ? THPT_2025_ANH : THPT_2025);
+const defaultDuration = (mon: string) => (mon === "Tiếng Anh" ? 50 : 90);
+
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** Phần của khung đề: bỏ câu chọn tay và dòng ma trận trống, để so sánh và lưu. */
@@ -92,18 +98,33 @@ const FILE_KIND = "nhd-khung-de";
 
 export default function ExamNewPage() {
   const { me } = useAuth();
+  const { mon, inMon } = useSubject();
   const navigate = useNavigate();
   const [title, setTitle] = useState("");
   const [date, setDate] = useState(today());
-  const [duration, setDuration] = useState<number | "">(90);
+  const [duration, setDuration] = useState<number | "">(() => defaultDuration(mon));
   const [variants, setVariants] = useState(4);
   const [firstCode, setFirstCode] = useState(101);
   const [vary, setVary] = useState(true);
   const [chua, setChua] = useState<SpaceSize | null>(null);
-  const [sections, setSections] = useState<Section[]>(THPT_2025);
-  const [grades, setGrades] = useState<CurriculumGrade[]>([]);
+  const [sections, setSections] = useState<Section[]>(() => defaultFrame(mon));
+  const [allGrades, setGrades] = useState<CurriculumGrade[]>([]);
+  const grades = allGrades.filter((g) => (g.mon ?? "Toán") === mon);
   const [pickerFor, setPickerFor] = useState<number | null>(null);
-  const [tags, setTags] = useState<TagNode[]>([]);
+  const [allTags, setTags] = useState<TagNode[]>([]);
+  const tags = allTags.filter((t) => inMon(t.path));
+  // đổi môn khi khung đề còn để mặc định: dùng khung mặc định của môn mới
+  const lastMon = useRef(mon);
+  useEffect(() => {
+    const prev = lastMon.current;
+    lastMon.current = mon;
+    if (prev === mon || tplId !== null) return;
+    if (JSON.stringify(frameOf(sections)) === JSON.stringify(frameOf(defaultFrame(prev)))) {
+      setSections(defaultFrame(mon));
+      if (duration === defaultDuration(prev)) setDuration(defaultDuration(mon));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mon]);
   const [avail, setAvail] = useState<{ rows: number[]; unused?: number[]; problems: string[] }[]>([]);
   const [picked, setPicked] = useState<Record<string, QuestionSummary>>({});
   const [error, setError] = useState("");
@@ -156,6 +177,7 @@ export default function ExamNewPage() {
     description,
     duration: duration === "" ? undefined : duration,
     variants,
+    mon,
     sections: frameOf(sections).map((s) => ({ ...s, ids: [] })),
   });
 
@@ -239,12 +261,13 @@ export default function ExamNewPage() {
             ...toSpec(s),
             pick: s.rows.flatMap((r) => CELLS.map((l) => ({ ...(r.tag ? { tag: r.tag } : {}), ...(l !== "ANY" ? { level: l } : {}), count: 1 }))),
           })),
+          mon,
         )
         .then((r) => setAvail(r.sections))
         .catch(() => setAvail([]));
     }, 300);
     return () => clearTimeout(t);
-  }, [sections]);
+  }, [sections, mon]);
 
   const updateSection = (i: number, patch: Partial<Section>) =>
     setSections(sections.map((s, k) => (k === i ? { ...s, ...patch } : s)));
@@ -292,6 +315,7 @@ export default function ExamNewPage() {
     try {
       const exam = await api.createExam({
         title: title.trim(),
+        mon,
         date: date || undefined,
         duration: duration === "" ? undefined : duration,
         variants,
@@ -310,7 +334,7 @@ export default function ExamNewPage() {
 
   return (
     <div className="exam-new">
-      <h2>Ghép đề mới</h2>
+      <h2>Ghép đề mới · {mon}</h2>
       <div className="form-grid">
         <label>
           Tiêu đề (chủ đề)
@@ -360,7 +384,7 @@ export default function ExamNewPage() {
             }}
           >
             <option value="">{templates.length ? "Chọn khung đã lưu…" : "Chưa có khung nào"}</option>
-            {templates.map((t) => (
+            {templates.filter((t) => (t.mon ?? "Toán") === mon || t.id === tplId).map((t) => (
               <option key={t.id} value={t.id}>
                 {t.name} ({t.n_questions} câu)
               </option>
@@ -403,7 +427,9 @@ export default function ExamNewPage() {
       </section>
 
       <div className="toolbar">
-        <button onClick={() => { setSections(THPT_2025); setTplId(null); }}>Điền cấu trúc THPT 2025</button>
+        <button onClick={() => { setSections(defaultFrame(mon)); setDuration(defaultDuration(mon)); setTplId(null); }}>
+          Điền cấu trúc THPT 2025{mon === "Tiếng Anh" ? " (40 câu, 50 phút)" : ""}
+        </button>
         <button onClick={addSection}>+ Thêm phần</button>
       </div>
 
@@ -570,14 +596,17 @@ function QuestionPicker({
   const [q, setQ] = useState("");
   const [tag, setTag] = useState("");
   const [items, setItems] = useState<QuestionSummary[]>([]);
+  const { mon } = useSubject();
 
   useEffect(() => {
     if (!open) return;
     const t = setTimeout(() => {
-      api.listQuestions({ type, status: "approved", q, tag, limit: 10 }).then((r) => setItems(r.items));
+      api
+        .listQuestions({ type, status: "approved", q, tag, limit: 10, mon: tag || /[,;\n]/.test(q) ? undefined : mon })
+        .then((r) => setItems(r.items));
     }, 250);
     return () => clearTimeout(t);
-  }, [open, q, tag, type]);
+  }, [open, q, tag, type, mon]);
 
   if (!open)
     return (

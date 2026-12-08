@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api, slugify, type Level, type Overview, type OverviewCount, type OverviewGrade, type OverviewTheory, type OverviewTopic } from "../api";
+import { useFollowSubject, useSubject } from "../subject";
 
 const LEVELS: Level[] = ["NB", "TH", "VD", "VDC"];
 const LEVEL_NAME: Record<Level, string> = { NB: "Nhận biết", TH: "Thông hiểu", VD: "Vận dụng", VDC: "Vận dụng cao" };
@@ -89,15 +90,18 @@ function GradeCard({ g }: { g: OverviewGrade }) {
   );
 }
 
-function Home({ data }: { data: Overview }) {
-  const topics = data.grades.flatMap((g) => g.topics);
+function Home({ data: all }: { data: Overview }) {
+  const { mon } = useSubject();
+  const grades = all.grades.filter((g) => (g.mon ?? "Toán") === mon);
+  const data = { ...all, grades, ...(all.by_mon?.[mon] ?? {}) };
+  const topics = grades.flatMap((g) => g.topics);
   const withQ = topics.filter((t) => t.approved > 0).length;
   const withT = topics.filter((t) => t.theory.approved > 0).length;
-  const groups = [...new Set(data.grades.map((g) => g.bac))];
+  const groups = [...new Set(grades.map((g) => g.bac))];
   return (
     <div className="ov">
       <div className="toolbar">
-        <h2>Ngân hàng theo chủ đề</h2>
+        <h2>Ngân hàng theo chủ đề · {mon}</h2>
         <span className="spacer" />
         <Link className="button" to="/">
           Danh sách tất cả câu
@@ -135,7 +139,7 @@ function Home({ data }: { data: Overview }) {
       <Legend />
       {groups.map((bac) => (
         <Fragment key={bac}>
-          <h3 className="ov-group">{bac === "THPT" ? "Trung học phổ thông" : bac === "Đại học" ? "Đại học (khung Bách khoa)" : bac}</h3>
+          <h3 className="ov-group">{bac === "THPT" ? "Trung học phổ thông" : bac === "Đại học" ? (mon === "Toán" ? "Đại học (khung Bách khoa)" : "Đại học") : bac}</h3>
           <div className="ov-grid">
             {data.grades
               .filter((g) => g.bac === bac)
@@ -403,6 +407,7 @@ export default function OverviewPage() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [slug]);
+  useFollowSubject(grade?.slug, "/chu-de");
 
   if (error) return <div className="alert error">{error}</div>;
   if (!data) return <p className="muted">Đang tải…</p>;

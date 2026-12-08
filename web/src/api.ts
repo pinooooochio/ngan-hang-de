@@ -126,6 +126,8 @@ export interface SectionSpec {
 
 export interface ExamSpec {
   title: string;
+  /** Môn học: dòng "Mọi thẻ" chỉ lấy câu của môn này. */
+  mon?: string;
   vary?: boolean;
   /** Bản chữa đề (dòng kẻ chấm sau mỗi câu). */
   chua?: SpaceSize | null;
@@ -146,6 +148,8 @@ export interface ExamTemplate {
   n_questions: number;
   duration?: number;
   variants?: number;
+  /** Môn học của khung (khung cũ: Toán). */
+  mon?: string;
   sections: SectionSpec[];
 }
 
@@ -194,6 +198,8 @@ export interface ExamSummary {
   vary: boolean;
   /** Mức khoảng chữa bài của bản chữa đề (null: không có bản chữa). */
   chua?: SpaceSize | null;
+  /** Môn học của đề (đề cũ: Toán). */
+  mon?: string;
   /** Chỉ có khi học viên xem: file được tải và yêu cầu tải đáp án. */
   files?: ExamFile[];
   request?: { status: RequestStatus; note: string | null } | null;
@@ -257,6 +263,8 @@ export interface AttemptDetail extends AttemptSummary {
 export interface QuickSpec {
   title?: string;
   tag?: string;
+  /** Môn học khi không chọn thẻ. */
+  mon?: string;
   level?: Level;
   mcq: number;
   tf: number;
@@ -295,6 +303,7 @@ export interface CurriculumGrade {
   slug: string;
   bac: string;
   ghi_chu: string;
+  mon: string;
   chuong: { ten: string; path: string }[];
   chu_de: CurriculumTopic[];
 }
@@ -533,7 +542,9 @@ export function slugify(name: string): string {
 export const theoryLink = (path: string, dang?: string | null) =>
   `/ly-thuyet/cd/${path}${dang ? `#dang-${slugify(dang)}` : ""}`;
 
-export type TheoryKind = "dinhnghia" | "dinhly" | "congthuc" | "phuongphap" | "vidu" | "luuy" | "doan";
+export type TheoryKind =
+  | "dinhnghia" | "dinhly" | "congthuc" | "phuongphap" | "vidu" | "luuy"
+  | "cautruc" | "cachdung" | "tuvung" | "doan";
 
 export interface TheoryQuestion {
   code: string;
@@ -686,6 +697,8 @@ export interface TopicDocSummary {
   error_question: string | null;
   count: number;
   topics: string[];
+  /** Môn học (theo các chủ đề của chuyên đề). */
+  mon?: string;
 }
 
 export interface TopicDocDetail extends TopicDocSummary {
@@ -740,6 +753,7 @@ export interface OverviewGrade extends OverviewCount {
   ten: string;
   slug: string;
   bac: string;
+  mon: string;
   ghi_chu: string;
   docs: number;
   topics: OverviewTopic[];
@@ -751,6 +765,14 @@ export interface Overview {
   total: { approved: number; draft: number };
   /** Số câu không thuộc lớp / học phần nào của khung chương trình. */
   other: number;
+  /** Như total / other, tách theo môn (câu ngoài khung tính vào Toán). */
+  by_mon?: Record<string, { total: { approved: number; draft: number }; other: number }>;
+}
+
+/** Môn học và gốc thẻ (slug lớp / học phần) của môn. */
+export interface Subject {
+  ten: string;
+  roots: string[];
 }
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -781,6 +803,7 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
 }
 
 export const api = {
+  subjects: () => request<Subject[]>("GET", "/api/subjects"),
   listQuestions: (params: Record<string, string | number | undefined>) => {
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "") qs.set(k, String(v));
@@ -823,8 +846,8 @@ export const api = {
     status?: Status;
   }) => request<{ added: string[]; duplicates: number; failed: number }>("POST", "/api/import/commit", body),
   previewPdf: (source: string) => request<Blob>("POST", "/api/preview/pdf", { source }),
-  availability: (sections: SectionSpec[]) =>
-    request<{ sections: { rows: number[]; unused: number[]; problems: string[] }[] }>("POST", "/api/exams/availability", { sections }),
+  availability: (sections: SectionSpec[], mon?: string) =>
+    request<{ sections: { rows: number[]; unused: number[]; problems: string[] }[] }>("POST", "/api/exams/availability", { sections, mon }),
   me: () => request<Me>("GET", "/api/auth/me"),
   setup: (body: { username: string; password: string; display_name?: string }) =>
     request<UserRow>("POST", "/api/auth/setup", body),
@@ -932,7 +955,7 @@ export const api = {
   overview: () => request<Overview>("GET", "/api/overview"),
   theoryTopics: () =>
     request<{
-      grades: { ten: string; slug: string; bac: string; topics: TheoryTopicSummary[] }[];
+      grades: { ten: string; slug: string; bac: string; mon: string; topics: TheoryTopicSummary[] }[];
       kinds: Record<TheoryKind, string>;
     }>("GET", "/api/theory/topics"),
   theoryTopic: (path: string) => request<TheoryTopic>("GET", `/api/theory/topic?path=${encodeURIComponent(path)}`),

@@ -18,6 +18,7 @@ import {
 } from "../api";
 import GenHistory, { bankLink } from "../components/GenHistory";
 import TopicPicker from "../components/TopicPicker";
+import { ANH, useSubject } from "../subject";
 import Tex from "../components/Tex";
 
 const TARGET_KEY = "nhd.gen.target";
@@ -73,6 +74,19 @@ export default function GeneratePage() {
   // mở từ trang "Theo chủ đề": ?lop=<tên lớp>&chude=<tên chủ đề>
   const [search] = useSearchParams();
   const [grade, setGrade] = useState(search.get("lop") || "Lớp 12");
+  const { mon, setMon, monOf, ready: subjectsReady } = useSubject();
+  const grades = cur?.grades.filter((g) => (g.mon ?? "Toán") === mon) ?? [];
+  // mở từ trang khác với ?lop= thì theo môn của lớp đó; đổi môn thì chọn lớp đầu của môn mới
+  useEffect(() => {
+    if (subjectsReady && search.get("lop")) setMon(monOf(search.get("lop")));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subjectsReady]);
+  useEffect(() => {
+    if (!cur || !subjectsReady) return;
+    const own = cur.grades.filter((g) => (g.mon ?? "Toán") === mon);
+    if (own.length && !own.some((g) => g.ten === grade)) setGrade(own[0].ten);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cur, mon, subjectsReady]);
   const [topics, setTopics] = useState<CoverageTopic[]>([]);
   const [target, setTarget] = useState(readTarget);
   const [rows, setRows] = useState<Row[]>([]);
@@ -276,9 +290,11 @@ export default function GeneratePage() {
         <Link className="button" to="/sinh/bien-the" title="Sinh câu cùng dạng, khác số liệu cho nhiều câu đã duyệt">
           Sinh biến thể hàng loạt
         </Link>
-        <Link className="button" to="/sinh/bien-the?thamso=1" title="Claude viết lại các câu đã duyệt thành câu tham số">
-          Chuyển câu có sẵn thành câu tham số
-        </Link>
+        {mon !== ANH && (
+          <Link className="button" to="/sinh/bien-the?thamso=1" title="Claude viết lại các câu đã duyệt thành câu tham số">
+            Chuyển câu có sẵn thành câu tham số
+          </Link>
+        )}
       </div>
       <p className="hint">
         Bấm các ô còn thiếu trong bảng để đưa vào danh sách sinh (mỗi ô chỉnh riêng dạng, loại câu, số câu), sinh bằng Claude, rồi đọc lại và duyệt. Câu sinh ra luôn vào ngân hàng ở trạng thái
@@ -289,9 +305,9 @@ export default function GeneratePage() {
         <label className="inline">
           Lớp / học phần
           <select value={grade} onChange={(e) => setGrade(e.target.value)}>
-            {[...new Set(cur?.grades.map((g) => g.bac))].map((bac) => (
+            {[...new Set(grades.map((g) => g.bac))].map((bac) => (
               <optgroup key={bac} label={bac}>
-                {cur?.grades
+                {grades
                   .filter((g) => g.bac === bac)
                   .map((g) => (
                     <option key={g.slug} value={g.ten}>
@@ -390,7 +406,7 @@ export default function GeneratePage() {
 
         {picker && cur && (
           <TopicPicker
-            grades={cur.grades}
+            grades={grades}
             grade={grade}
             maxCount={maxCount}
             defaultCount={defaultCount}
@@ -486,7 +502,7 @@ export default function GeneratePage() {
                       <input
                         type="checkbox"
                         checked={!!r.figure}
-                        disabled={!!r.param}
+                        disabled={!!r.param || monOf(r.grade) === ANH}
                         onChange={(e) => updateRow(r.key, { figure: e.target.checked || undefined })}
                       />
                     </td>
@@ -494,7 +510,7 @@ export default function GeneratePage() {
                       <input
                         type="checkbox"
                         checked={!!r.param}
-                        disabled={!paramOk(r.type)}
+                        disabled={!paramOk(r.type) || monOf(r.grade) === ANH}
                         onChange={(e) =>
                           updateRow(r.key, { param: e.target.checked || undefined, figure: e.target.checked ? undefined : r.figure })
                         }

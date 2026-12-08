@@ -13,6 +13,7 @@ import {
   type TagNode,
 } from "../api";
 import { TagSelect } from "../components/TagTree";
+import { useSubject } from "../subject";
 import { isStaff, useAuth } from "../auth";
 
 const fmt = (x: number | null) => (x === null ? "" : String(Math.round(x * 100) / 100).replace(".", ","));
@@ -28,6 +29,12 @@ export default function PracticeHomePage() {
   const [exams, setExams] = useState<ExamSummary[]>([]);
   const [doing, setDoing] = useState<AttemptSummary[]>([]);
   const [quick, setQuick] = useState<QuickSpec>({ mcq: 10, tf: 0, short: 0, essay: 0 });
+  const { mon, inMon } = useSubject();
+  const shownExams = exams.filter((e) => (e.mon ?? "Toán") === mon);
+  useEffect(() => {
+    if (quick.tag && !inMon(quick.tag)) setQuick((x) => ({ ...x, tag: undefined }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mon]);
   const [timed, setTimed] = useState(true);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -60,7 +67,7 @@ export default function PracticeHomePage() {
 
   return (
     <div className="practice-home">
-      <h2>Chọn đề làm</h2>
+      <h2>Chọn đề làm · {mon}</h2>
       {error && <div className="alert error">{error}</div>}
       {doing.length > 0 && (
         <div className="alert">
@@ -83,7 +90,7 @@ export default function PracticeHomePage() {
             <label className="wide">
               Thẻ (lớp / chủ đề / dạng)
               <TagSelect
-                tags={tags}
+                tags={tags.filter((t) => inMon(t.path))}
                 value={quick.tag ?? ""}
                 placeholder="Mọi thẻ"
                 showCount
@@ -116,7 +123,7 @@ export default function PracticeHomePage() {
               />
             </label>
           </div>
-          <button className="primary" disabled={busy || nQuick === 0} onClick={() => start({ quick })}>
+          <button className="primary" disabled={busy || nQuick === 0} onClick={() => start({ quick: { ...quick, mon } })}>
             Bắt đầu luyện {nQuick} câu
           </button>
           <p className="hint">Chỉ lấy câu đã duyệt. Câu được chọn ngẫu nhiên và đảo đáp án mỗi lần.</p>
@@ -128,7 +135,7 @@ export default function PracticeHomePage() {
           <label className="inline">
             <input type="checkbox" checked={timed} onChange={(e) => setTimed(e.target.checked)} /> Tính giờ theo thời gian của đề
           </label>
-          {exams.length === 0 ? (
+          {shownExams.length === 0 ? (
             staff ? (
               <div className="muted">
                 Kho đề còn trống. <Link to="/de/moi">Ghép đề</Link>.
@@ -139,7 +146,7 @@ export default function PracticeHomePage() {
           ) : (
             <table className="table">
               <tbody>
-                {exams.map((e) => (
+                {shownExams.map((e) => (
                   <tr key={e.id}>
                     <td>
                       {staff ? <Link to={`/de/${e.id}`}>{e.title}</Link> : <b>{e.title}</b>}

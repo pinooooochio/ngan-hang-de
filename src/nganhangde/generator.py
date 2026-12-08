@@ -116,7 +116,8 @@ def select_questions(session: Session, spec: dict, rank: Callable[[Question], An
             count = int(cell.get("count", 1))
             pool = [
                 q
-                for q in find_questions(session, tag=cell.get("tag"), level=level, type=qtype, approved_only=True)
+                for q in find_questions(session, tag=cell.get("tag"), level=level, type=qtype, approved_only=True,
+                                        mon=None if cell.get("tag") else spec.get("mon"))
                 if q.id not in used
             ]
             if len(pool) < count:

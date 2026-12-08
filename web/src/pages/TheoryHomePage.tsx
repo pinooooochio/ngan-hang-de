@@ -3,8 +3,9 @@ import { Link } from "react-router-dom";
 import { api, type TheoryTopicSummary } from "../api";
 import { useAuth } from "../auth";
 import { TheoryGenList } from "../components/TheoryGenPanel";
+import { useSubject } from "../subject";
 
-type Grade = { ten: string; slug: string; bac: string; topics: TheoryTopicSummary[] };
+type Grade = { ten: string; slug: string; bac: string; mon: string; topics: TheoryTopicSummary[] };
 
 const OPEN_KEY = "nhd.theory.open";
 
@@ -16,7 +17,9 @@ function norm(s: string) {
 export default function TheoryHomePage() {
   const { me } = useAuth();
   const staff = me.role !== "student";
-  const [grades, setGrades] = useState<Grade[] | null>(null);
+  const [allGrades, setGrades] = useState<Grade[] | null>(null);
+  const { mon } = useSubject();
+  const grades = useMemo(() => allGrades?.filter((g) => (g.mon ?? "Toán") === mon) ?? null, [allGrades, mon]);
   const [error, setError] = useState("");
   const [q, setQ] = useState("");
   const [only, setOnly] = useState<"" | "missing" | "draft">("");
@@ -117,7 +120,7 @@ export default function TheoryHomePage() {
   return (
     <div className="theory-home">
       <div className="toolbar">
-        <h2>Lý thuyết theo chủ đề</h2>
+        <h2>Lý thuyết theo chủ đề · {mon}</h2>
         <span className="spacer" />
         {staff && apiOk && (
           <button onClick={() => (setPicking(!picking), setPicked(new Set()))}>

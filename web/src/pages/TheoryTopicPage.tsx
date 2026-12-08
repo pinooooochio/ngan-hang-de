@@ -7,6 +7,7 @@ import { api, slugify, type TheoryKind, type TheoryParsed, type TheoryTopic } fr
 import { useAuth } from "../auth";
 import TheoryBlocks from "../components/TheoryBlocks";
 import TheoryGenPanel, { TheoryGenList } from "../components/TheoryGenPanel";
+import { ANH, useFollowSubject, useSubject } from "../subject";
 
 const SNIPPETS: { kind: TheoryKind | "dang" | "cauhoi"; label: string; text: string }[] = [
   { kind: "dinhnghia", label: "Định nghĩa", text: "\\begin{dinhnghia}[Tên khái niệm]\n\n\\end{dinhnghia}\n" },
@@ -18,14 +19,27 @@ const SNIPPETS: { kind: TheoryKind | "dang" | "cauhoi"; label: string; text: str
   { kind: "luuy", label: "Lưu ý / Sai lầm thường gặp", text: "\\begin{luuy}\n\n\\end{luuy}\n" },
 ];
 
-function starter(t: TheoryTopic["topic"]): string {
+/** Khối gợi ý cho môn Tiếng Anh. */
+const SNIPPETS_EN: typeof SNIPPETS = [
+  { kind: "cautruc", label: "Cấu trúc", text: "\\begin{cautruc}[Tên cấu trúc]\nS + V + ...\n\\end{cautruc}\n" },
+  { kind: "cachdung", label: "Cách dùng", text: "\\begin{cachdung}\n\\begin{itemize}\n\\item \n\\end{itemize}\n\\end{cachdung}\n" },
+  { kind: "tuvung", label: "Từ vựng", text: "\\begin{tuvung}[Nhóm từ]\n\\begin{itemize}\n\\item \\textbf{word} (n) /ˈwɜːd/: nghĩa\n\\end{itemize}\n\\end{tuvung}\n" },
+  { kind: "dinhnghia", label: "Khái niệm", text: "\\begin{dinhnghia}[Tên khái niệm]\n\n\\end{dinhnghia}\n" },
+  { kind: "phuongphap", label: "Cách làm dạng câu", text: "\\begin{phuongphap}\n\\begin{itemize}\n\\item Bước 1: \n\\end{itemize}\n\\end{phuongphap}\n" },
+  { kind: "vidu", label: "Ví dụ (tự soạn)", text: "\\begin{vidu}\n\n\\begin{loigiai}\n\n\\end{loigiai}\n\\end{vidu}\n" },
+  { kind: "cauhoi", label: "Ví dụ từ ngân hàng", text: "\\cauhoi{Q00001}\n" },
+  { kind: "luuy", label: "Lưu ý / Lỗi thường gặp", text: "\\begin{luuy}\n\n\\end{luuy}\n" },
+];
+
+function starter(t: TheoryTopic["topic"], english = false): string {
+  const first = english ? "cautruc" : "dinhnghia";
   const lines = [
     `% Lý thuyết chủ đề: ${t.names.join(" / ")}`,
     "% Khối đầu tiên là kiến thức chung của chủ đề. Dòng % @dang: ... chuyển sang một dạng bài.",
     "",
-    "\\begin{dinhnghia}[]",
+    `\\begin{${first}}[]`,
     "",
-    "\\end{dinhnghia}",
+    `\\end{${first}}`,
   ];
   for (const d of t.dang) lines.push("", `% @dang: ${d}`, "\\begin{phuongphap}", "", "\\end{phuongphap}");
   return lines.join("\n") + "\n";
@@ -35,6 +49,10 @@ const ACTION = { sua: "Sửa", duyet: "Duyệt", import: "Import", ai: "Claude s
 
 export default function TheoryTopicPage() {
   const path = useParams()["*"] ?? "";
+  const { monOf } = useSubject();
+  const english = monOf(path) === ANH;
+  const snippets = english ? SNIPPETS_EN : SNIPPETS;
+  useFollowSubject(path, "/ly-thuyet");
   const { me } = useAuth();
   const staff = me.role !== "student";
   const admin = me.role === "admin";
@@ -89,7 +107,7 @@ export default function TheoryTopicPage() {
   }, [source, editing, path]);
 
   // rời trang khi chưa lưu
-  const dirty = editing && data !== null && source !== (data.source || "") && source !== starter(data.topic);
+  const dirty = editing && data !== null && source !== (data.source || "") && source !== starter(data.topic, english);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -111,7 +129,7 @@ export default function TheoryTopicPage() {
   const drafts = data.blocks.filter((b) => b.status === "draft").length;
 
   const startEdit = (text?: string) => {
-    setSource(text ?? (data.source || starter(t)));
+    setSource(text ?? (data.source || starter(t, english)));
     setParsed(null);
     setMessage("");
     setEditing(true);
@@ -239,7 +257,7 @@ export default function TheoryTopicPage() {
         {message && <div className="alert ok">{message}</div>}
         <div className="toolbar small">
           <span className="muted">Chèn:</span>
-          {SNIPPETS.map((s) => (
+          {snippets.map((s) => (
             <button key={s.kind} className="small" onClick={() => insert(s.text)}>
               {s.label}
             </button>
@@ -272,7 +290,8 @@ export default function TheoryTopicPage() {
             />
             <details className="hint">
               <summary>Cách soạn</summary>
-              Mỗi khối nằm trong một môi trường: <code>dinhnghia</code>, <code>dinhly</code>, <code>congthuc</code>,{" "}
+              Mỗi khối nằm trong một môi trường: {english && (<><code>cautruc</code>, <code>cachdung</code>, <code>tuvung</code>,{" "}</>)}
+              <code>dinhnghia</code>, <code>dinhly</code>, <code>congthuc</code>,{" "}
               <code>phuongphap</code>, <code>vidu</code> (lời giải trong <code>\begin&#123;loigiai&#125;</code>),{" "}
               <code>luuy</code>; tiêu đề trong ngoặc vuông ngay sau, ví dụ <code>\begin&#123;dinhly&#125;[Định lý ba đường vuông góc]</code>.
               Chữ nằm ngoài các môi trường là đoạn văn. <code>\cauhoi&#123;Q01173&#125;</code> lấy câu có sẵn trong ngân hàng
