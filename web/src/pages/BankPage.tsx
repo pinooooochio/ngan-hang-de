@@ -14,6 +14,7 @@ import {
   type VariantGroup,
 } from "../api";
 import TagTree from "../components/TagTree";
+import { useFollowSubject, useSubject } from "../subject";
 import { useAuth } from "../auth";
 import Tex from "../components/Tex";
 
@@ -42,6 +43,8 @@ export default function BankPage() {
     group: params.get("nhom") ?? "",
     page: Number(params.get("trang") ?? "0"),
   };
+  const { mon, inMon } = useSubject();
+  useFollowSubject(filters.tag || null, "/");
   const [items, setItems] = useState<QuestionSummary[]>([]);
   const [total, setTotal] = useState(0);
   const [tags, setTags] = useState<TagNode[]>([]);
@@ -93,6 +96,8 @@ export default function BankPage() {
     q: filters.q,
     source: filters.source,
     group: filters.group,
+    // tìm theo danh sách mã câu, nhóm biến thể hay thẻ cụ thể thì không lọc theo môn
+    mon: filters.tag || filters.group || /[,;\n]/.test(filters.q) ? undefined : mon,
   };
 
   const selectAll = async () => {
@@ -112,7 +117,7 @@ export default function BankPage() {
           offset: filters.page * PAGE,
         }),
         api.tags(true),
-        api.stats(),
+        api.listQuestions({ mon, limit: 1 }),
       ]);
       setItems(list.items);
       setTotal(list.total);
@@ -123,7 +128,7 @@ export default function BankPage() {
       setError(String((e as Error).message));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params]);
+  }, [params, mon]);
 
   useEffect(() => {
     load();
@@ -214,7 +219,7 @@ export default function BankPage() {
     <div className="bank">
       <aside className="sidebar">
         <h3>Cây thẻ</h3>
-        <TagTree tags={tags} selected={filters.tag} total={bankTotal} onSelect={(p) => setFilter("the", p)} />
+        <TagTree tags={tags.filter((t) => inMon(t.path))} selected={filters.tag} total={bankTotal} onSelect={(p) => setFilter("the", p)} />
       </aside>
       <section className="content">
         <div className="filters">

@@ -105,6 +105,31 @@ textarea {
   display: flex;
   gap: 4px;
 }
+.subject-switch {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px;
+  background: var(--bg, #f6f7f9);
+  margin-left: -12px;
+}
+.subject-switch button {
+  border: 0;
+  background: transparent;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-weight: 500;
+  color: var(--muted, #666);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.subject-switch button.active {
+  background: var(--accent);
+  color: #fff;
+}
+.theory-block.kind-cautruc { --k: #00796b; }
+.theory-block.kind-cachdung { --k: #c26a00; }
+.theory-block.kind-tuvung { --k: #2e7d32; }
 .topbar nav.modules a {
   padding: 6px 12px;
   border-radius: 6px;
@@ -2244,4 +2269,15 @@ a.pill:hover {
 .submit-problems {
   max-height: 22vh;
   overflow: auto;
+}
+
+/* chỗ trống điền từ, khoảng trắng ngang trong đề */
+.tex-blank {
+  display: inline-block;
+  border-bottom: 1px solid currentColor;
+  height: 1em;
+  vertical-align: baseline;
+}
+.tex-space {
+  display: inline-block;
 }

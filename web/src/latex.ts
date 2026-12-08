@@ -61,6 +61,11 @@ function textToHtml(s: string): string {
   t = replaceCommand(t, "textbf", 1, ([a]) => `<b>${a}</b>`);
   t = replaceCommand(t, "textit", 1, ([a]) => `<i>${a}</i>`);
   t = replaceCommand(t, "emph", 1, ([a]) => `<i>${a}</i>`);
+  // chỗ trống điền từ (đề Tiếng Anh): \underline{\hspace{2cm}} thành một đoạn gạch dưới
+  const width = (a: string) => (/^\s*\d*\.?\d+\s*(cm|mm|em|ex|pt|in)\s*$/.test(a) ? a.replace(/\s+/g, "") : "2cm");
+  t = t.replace(/\\underline\{\s*\\hspace\*?\{([^{}]*)\}\s*\}/g, (_, a) => `<span class="tex-blank" style="width:${width(a)}"></span>`);
+  t = replaceCommand(t, "hspace\\*?", 1, ([a]) => `<span class="tex-space" style="width:${width(a)}"></span>`);
+  t = t.replace(/\\(dotfill|hrulefill)(?![A-Za-z])/g, '<span class="tex-blank" style="width:3cm"></span>');
   t = replaceCommand(t, "underline", 1, ([a]) => `<u>${a}</u>`);
   t = replaceCommand(t, "immini", 2, ([a, b]) => `<div class="tex-immini"><div>${a}</div><div>${b}</div></div>`);
   t = t.replace(/\\begin\{enumerate\}(\[[^\]]*\])?/g, "<ol>").replace(/\\end\{enumerate\}/g, "</ol>");

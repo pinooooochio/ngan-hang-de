@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from . import aigen, chuyende, overview, params, theory, theorygen, auth, backup, bank, builds, figures, generator, practice, render
+from . import aigen, chuyende, overview, params, theory, theorygen, auth, backup, bank, builds, figures, generator, practice, render, subjects
 from .compile import compile_tex, latex_available
 from .db import get_url, upgrade_schema
 from .models import (
@@ -207,6 +207,7 @@ class SectionIn(BaseModel):
 
 class ExamIn(BaseModel):
     title: str = Field(min_length=1)
+    mon: str = "Toán"  # môn học: dòng "Mọi thẻ" chỉ lấy câu của môn này
     vary: bool = True  # đổi biến thể mỗi lần học viên làm
     chua: Literal["it", "vua", "nhieu"] | None = None  # bản chữa đề (dòng kẻ chấm sau mỗi câu)
     date: str | None = None
@@ -220,6 +221,7 @@ class ExamIn(BaseModel):
 class TemplateIn(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     description: str = ""
+    mon: str | None = None  # môn học của khung (khung cũ: Toán)
     duration: int | None = None
     variants: int | None = Field(None, ge=1, le=30)
     sections: list[SectionIn] = Field(min_length=1)
@@ -227,6 +229,7 @@ class TemplateIn(BaseModel):
 
 class AvailabilityIn(BaseModel):
     sections: list[SectionIn]
+    mon: str | None = None
 
 
 def exam_spec(body: ExamIn) -> dict:
@@ -287,6 +290,7 @@ def exam_json(exam: Exam, full: bool = False) -> dict:
         "published": bool(exam.published),
         "vary": bool(exam.vary),
         "chua": (exam.config or {}).get("chua"),
+        "mon": (exam.config or {}).get("mon") or subjects.TOAN,
     }
     if full:
         data.update(
@@ -304,6 +308,7 @@ class SpaceIn(BaseModel):
 class QuickIn(BaseModel):
     title: str | None = None
     tag: str | None = None
+    mon: str | None = None
     level: Level | None = None
     mcq: int = Field(0, ge=0, le=100)
     tf: int = Field(0, ge=0, le=50)
@@ -845,11 +850,12 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         q: str | None = None,
         source: str | None = None,
         group: str | None = None,
+        mon: str | None = None,
         limit: int = 50,
         offset: int = 0,
         session: Session = S,
     ):
-        stmt = bank.question_query(tag, level, type, status, q, source, group)
+        stmt = bank.question_query(tag, level, type, status, q, source, group, mon)
         total = session.scalar(select(func.count()).select_from(stmt.subquery()))
         rows = list(session.scalars(stmt.order_by(Question.updated_at.desc(), Question.id.desc()).limit(limit).offset(offset)))
         groups = {r.variant_group for r in rows if r.variant_group}
@@ -873,10 +879,11 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         q: str | None = None,
         source: str | None = None,
         group: str | None = None,
+        mon: str | None = None,
         session: Session = S,
     ):
         """Mã mọi câu khớp bộ lọc (không phân trang), để chọn tất cả rồi sửa hàng loạt."""
-        stmt = bank.question_query(tag, level, type, status, q, source, group)
+        stmt = bank.question_query(tag, level, type, status, q, source, group, mon)
         return list(session.scalars(stmt.with_only_columns(Question.code).order_by(Question.code)))
 
     @app.get("/api/questions/{code}", dependencies=[STAFF])
@@ -1118,6 +1125,12 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
     def split_tags_repair(session: Session = S):
         return {"fixed": len(bank.repair_split_tags(session))}
 
+    @app.get("/api/subjects", dependencies=[U])
+    def list_subjects():
+        """Các môn học và gốc thẻ (slug lớp / học phần) của từng môn, để giao diện lọc theo môn."""
+        r = subjects.roots()
+        return [{"ten": m, "roots": r.get(m, [])} for m in subjects.SUBJECTS]
+
     @app.get("/api/overview", dependencies=[STAFF])
     def bank_overview(session: Session = S):
         """Ngân hàng theo chủ đề: số câu theo mức độ, câu nháp, lý thuyết, chuyên đề của từng chủ đề / dạng bài."""
@@ -1256,7 +1269,8 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         usage = generator.usage_counts(session)
         out = []
         for sec in body.sections:
-            pools = [bank.find_questions(session, tag=p.tag, level=p.level, type=sec.type, approved_only=True)
+            pools = [bank.find_questions(session, tag=p.tag, level=p.level, type=sec.type, approved_only=True,
+                                         mon=None if p.tag else body.mon)
                      for p in sec.pick]
             rows = [len(pool) for pool in pools]
             unused = [sum(1 for q in pool if not usage.get(q.code)) for pool in pools]
@@ -1505,6 +1519,8 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
                 qk = body.quick
                 counts = {"mcq": qk.mcq, "tf": qk.tf, "short": qk.short, "essay": qk.essay}
                 spec = practice.quick_spec(qk.title, qk.tag, qk.level.value if qk.level else None, counts)
+                if qk.mon and not qk.tag:
+                    spec["mon"] = subjects.normalize(qk.mon)
                 a = practice.start_quick(session, spec, qk.duration, user.id)
             else:
                 raise HTTPException(422, "cần exam_id, quick hoặc retry_of")
@@ -1593,7 +1609,7 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
                 items.append({"path": t["path"], "ten": t["ten"], "chuong": t["chuong"], "n_dang": len(t["dang"]),
                               "approved": c["approved"], "draft": 0 if student else c["draft"]})
             if items:
-                grades.append({"ten": g["ten"], "slug": g["slug"], "bac": g["bac"], "topics": items})
+                grades.append({"ten": g["ten"], "slug": g["slug"], "bac": g["bac"], "mon": g["mon"], "topics": items})
         return {"grades": grades, "kinds": theory.KINDS}
 
     @app.get("/api/theory/topic")
@@ -1683,6 +1699,7 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
                "created_at": doc.created_at.isoformat(timespec="seconds"), "status": doc.status.value,
                "error": doc.error, "error_question": doc.error_question, "count": data.get("count", 0),
                "topics": [t["ten"] for t in data.get("topics", [])],
+               "mon": subjects.of_paths([p.get("path") for p in (doc.config or {}).get("parts", [])]),
                "finished_at": doc.finished_at.isoformat(timespec="seconds") if doc.finished_at else None}
         if full:
             out.update(config=doc.config, notes=data.get("notes", []), outline=[

@@ -38,6 +38,7 @@ import TheoryTopicPage from "./pages/TheoryTopicPage";
 import TopicDocNewPage from "./pages/TopicDocNewPage";
 import TopicDocPage, { TopicDocListPage } from "./pages/TopicDocPage";
 import UsersPage from "./pages/UsersPage";
+import { SubjectProvider } from "./subject";
 import "./styles.css";
 
 /** Trang không thuộc quyền của vai trò hiện tại thì chuyển về trang đầu của vai trò đó. */
@@ -90,10 +91,12 @@ function App() {
       <AuthProvider
         login={(setup, done) => <LoginPage setup={setup} onDone={done} />}
       >
-        <Nav />
-        <main>
-          <Guarded />
-        </main>
+        <SubjectProvider>
+          <Nav />
+          <main>
+            <Guarded />
+          </main>
+        </SubjectProvider>
       </AuthProvider>
     </BrowserRouter>
   );

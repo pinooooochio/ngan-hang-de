@@ -66,8 +66,12 @@ def app(db_url, tmp_path, monkeypatch):
 def test_curriculum_and_coverage(app):
     c = app.state.client
     cur = c.get("/api/gen/curriculum").json()
-    assert [g["ten"] for g in cur["grades"]] == ["Lớp 10", "Lớp 11", "Lớp 12", "Giải tích 1", "Giải tích 2",
-                                                    "Giải tích 3", "Đại số", "Xác suất thống kê"]
+    toan = [g["ten"] for g in cur["grades"] if g["mon"] == "Toán"]
+    assert toan == ["Lớp 10", "Lớp 11", "Lớp 12", "Giải tích 1", "Giải tích 2", "Giải tích 3", "Đại số",
+                    "Xác suất thống kê"]
+    anh = [g["ten"] for g in cur["grades"] if g["mon"] == "Tiếng Anh"]
+    assert anh == ["Tiếng Anh 10", "Tiếng Anh 11", "Tiếng Anh 12", "IELTS", "Tiếng Anh đại học",
+                   "Tiếng Anh chuyên ngành"]
     assert cur["model"] == "claude-opus-5-5"
     lop12 = next(g for g in cur["grades"] if g["slug"] == "lop-12")
     assert any(t["path"] == "lop-12/nguyen-ham-va-tich-phan" for t in lop12["chu_de"])

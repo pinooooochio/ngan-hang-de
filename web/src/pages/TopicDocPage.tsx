@@ -3,20 +3,23 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, type TopicDocDetail, type TopicDocSummary } from "../api";
 import { useAuth } from "../auth";
 import SpaceOption from "../components/SpaceOption";
+import { useFollowMon, useSubject } from "../subject";
 
 const STATUS = { pending: "Đang chờ biên dịch", running: "Đang biên dịch PDF…", done: "Đã có PDF", failed: "Lỗi biên dịch" };
 
 /** Danh sách chuyên đề đã tạo. */
 export function TopicDocListPage() {
-  const [rows, setRows] = useState<TopicDocSummary[] | null>(null);
+  const [all, setRows] = useState<TopicDocSummary[] | null>(null);
   const [error, setError] = useState("");
+  const { mon } = useSubject();
+  const rows = all?.filter((d) => (d.mon ?? "Toán") === mon) ?? null;
   useEffect(() => {
     api.topicDocs().then(setRows).catch((e: Error) => setError(e.message));
   }, []);
   return (
     <div>
       <div className="toolbar">
-        <h2>Chuyên đề</h2>
+        <h2>Chuyên đề · {mon}</h2>
         <span className="spacer" />
         <Link className="button primary" to="/chuyen-de/moi">
           Tạo chuyên đề
@@ -24,7 +27,7 @@ export function TopicDocListPage() {
       </div>
       <p className="hint">Lý thuyết đã duyệt và bài tập tự luyện theo chủ đề, đáp án và lời giải ở cuối quyển, xuất PDF.</p>
       {error && <div className="alert error">{error}</div>}
-      {rows && !rows.length && <p className="muted">Chưa có chuyên đề nào.</p>}
+      {rows && !rows.length && <p className="muted">Chưa có chuyên đề {mon} nào.</p>}
       {rows && rows.length > 0 && (
         <table className="table">
           <thead>
@@ -74,6 +77,7 @@ export default function TopicDocPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(true);
+  useFollowMon(doc ? (doc.mon ?? "Toán") : null, doc?.id, "/chuyen-de");
 
   const load = useCallback(() => {
     api.topicDoc(id).then(setDoc).catch((e: Error) => setError(e.message));

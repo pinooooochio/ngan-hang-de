@@ -6,6 +6,7 @@ from __future__ import annotations
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from . import subjects
 from .aigen import load_curriculum
 from .models import Question, QuestionTag, Status, TaxonomyNode, TheoryBlock, TopicDoc
 from .parser import slugify
@@ -96,12 +97,23 @@ def overview(session: Session) -> dict:
             })
         if not items:
             continue
-        out.append({"ten": g["ten"], "slug": g["slug"], "bac": g["bac"], "ghi_chu": g.get("ghi_chu", ""),
+        out.append({"ten": g["ten"], "slug": g["slug"], "bac": g["bac"], "mon": g["mon"], "ghi_chu": g.get("ghi_chu", ""),
                     **_out(grade_q[g["slug"]]), "docs": per_grade.get(g["slug"], 0), "topics": items})
     inside = set().union(*(b["approved"] | b["draft"] for b in grade_q.values())) if grade_q else set()
+    # môn của câu: câu thuộc lớp / học phần của môn khác Toán là môn đó, còn lại (cả câu ngoài khung) là Toán
+    mon_of: dict[int, str] = {}
+    for g in grades:
+        if g["mon"] != subjects.TOAN:
+            b = grade_q[g["slug"]]
+            for qid in b["approved"] | b["draft"]:
+                mon_of[qid] = g["mon"]
     total = {st.value: 0 for st in Status}
     other = 0
+    by_mon = {m: {"total": {st.value: 0 for st in Status}, "other": 0} for m in subjects.SUBJECTS}
     for qid, status in session.execute(select(Question.id, Question.status)):
         total[status.value] += 1
         other += qid not in inside
-    return {"grades": out, "levels": LEVELS, "total": total, "other": other}
+        m = by_mon.setdefault(mon_of.get(qid, subjects.TOAN), {"total": {st.value: 0 for st in Status}, "other": 0})
+        m["total"][status.value] += 1
+        m["other"] += qid not in inside
+    return {"grades": out, "levels": LEVELS, "total": total, "other": other, "by_mon": by_mon}

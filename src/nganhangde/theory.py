@@ -35,6 +35,10 @@ KINDS = {
     "phuongphap": "Phương pháp giải",
     "vidu": "Ví dụ",
     "luuy": "Lưu ý",
+    # môn Tiếng Anh
+    "cautruc": "Cấu trúc",
+    "cachdung": "Cách dùng",
+    "tuvung": "Từ vựng",
     "doan": "Đoạn văn",  # chữ nằm ngoài các môi trường trên
 }
 ENV_KINDS = [k for k in KINDS if k != "doan"]
@@ -51,6 +55,15 @@ ALIASES = {
     "example": "vidu", "vd": "vidu", "exam": "vidu",
     "note": "luuy", "remark": "luuy", "rem": "luuy", "chuy": "luuy", "nhanxet": "luuy", "nx": "luuy",
     "canhbao": "luuy", "warning": "luuy",
+    "structure": "cautruc", "grammar": "cautruc", "form": "cautruc", "nguphap": "cautruc",
+    "usage": "cachdung", "use": "cachdung",
+    "vocabulary": "tuvung", "vocab": "tuvung", "tv": "tuvung", "wordlist": "tuvung",
+}
+
+# loại khối gợi ý theo môn (giao diện chèn khối, prompt Claude soạn)
+SUBJECT_KINDS = {
+    "Toán": ["dinhnghia", "dinhly", "congthuc", "phuongphap", "vidu", "luuy"],
+    "Tiếng Anh": ["cautruc", "cachdung", "tuvung", "dinhnghia", "vidu", "luuy"],
 }
 
 TOKEN = re.compile(

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { useFollowMon } from "../subject";
 import { api, levelLabel, type ExamDetail, type ExamFile } from "../api";
 import QuestionView from "../components/QuestionView";
 import SpaceOption from "../components/SpaceOption";
@@ -33,6 +34,7 @@ export default function ExamDetailPage() {
   const examId = Number(id);
   const navigate = useNavigate();
   const [exam, setExam] = useState<ExamDetail | null>(null);
+  useFollowMon(exam?.mon ?? (exam ? "Toán" : null), exam?.id, "/de");
   const [error, setError] = useState("");
   const [variant, setVariant] = useState(0);
   const [showAnswers, setShowAnswers] = useState(false);

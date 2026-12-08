@@ -66,6 +66,31 @@ def curriculum_path() -> Path:
     return Path(os.environ.get("NHD_CHUONG_TRINH", TEMPLATES / "chuong-trinh.toml"))
 
 
+def curriculum_paths() -> list[Path]:
+    """Các file khung chương trình: môn Toán (mặc định) rồi các môn khác (Tiếng Anh)."""
+    paths = [curriculum_path()]
+    extra = os.environ.get("NHD_CHUONG_TRINH_ANH", str(TEMPLATES / "chuong-trinh-anh.toml"))
+    if extra and Path(extra).exists():
+        paths.append(Path(extra))
+    return paths
+
+
+_CUR_CACHE: dict = {}
+
+
+def _read_curricula() -> list[tuple[str, dict]]:
+    """(môn, nội dung toml) của từng file, đọc lại khi file đổi."""
+    key = tuple((str(p), p.stat().st_mtime_ns if p.exists() else 0) for p in curriculum_paths())
+    if _CUR_CACHE.get("key") != key:
+        out = []
+        for p in curriculum_paths():
+            with open(p, "rb") as f:
+                data = tomllib.load(f)
+            out.append((data.get("mon", "Toán"), data))
+        _CUR_CACHE.update(key=key, data=out)
+    return _CUR_CACHE["data"]
+
+
 def _topic(t: dict, names: list[str], chapter: dict | None) -> dict:
     return {
         "ten": t["ten"],
@@ -82,26 +107,26 @@ def _topic(t: dict, names: list[str], chapter: dict | None) -> dict:
 
 
 def load_curriculum() -> list[dict]:
-    """[{ten, slug, bac, ghi_chu, chuong: [{ten, path}], chu_de: [...]}]. Chủ đề xếp phẳng theo thứ tự
+    """[{ten, slug, bac, ghi_chu, mon, chuong: [{ten, path}], chu_de: [...]}]. Chủ đề xếp phẳng theo thứ tự
     trong file; chủ đề của học phần đại học có thêm tầng chương trong `names` và `path` (đường dẫn
     slug trùng cách đặt thẻ)."""
-    with open(curriculum_path(), "rb") as f:
-        data = tomllib.load(f)
     grades = []
-    for g in data.get("lop", []):
-        topics = [_topic(t, [g["ten"], t["ten"]], None) for t in g.get("chu_de", [])]
-        chapters = []
-        for ch in g.get("chuong", []):
-            chapters.append({"ten": ch["ten"], "path": f"{slugify(g['ten'])}/{slugify(ch['ten'])}"})
-            topics += [_topic(t, [g["ten"], ch["ten"], t["ten"]], ch) for t in ch.get("chu_de", [])]
-        grades.append({
-            "ten": g["ten"],
-            "slug": slugify(g["ten"]),
-            "bac": g.get("bac", "THPT"),
-            "ghi_chu": g.get("ghi_chu", ""),
-            "chuong": chapters,
-            "chu_de": topics,
-        })
+    for mon, data in _read_curricula():
+        for g in data.get("lop", []):
+            topics = [_topic(t, [g["ten"], t["ten"]], None) for t in g.get("chu_de", [])]
+            chapters = []
+            for ch in g.get("chuong", []):
+                chapters.append({"ten": ch["ten"], "path": f"{slugify(g['ten'])}/{slugify(ch['ten'])}"})
+                topics += [_topic(t, [g["ten"], ch["ten"], t["ten"]], ch) for t in ch.get("chu_de", [])]
+            grades.append({
+                "ten": g["ten"],
+                "slug": slugify(g["ten"]),
+                "bac": g.get("bac", "THPT"),
+                "ghi_chu": g.get("ghi_chu", ""),
+                "chuong": chapters,
+                "chu_de": topics,
+                "mon": mon,
+            })
     return grades
 
 
@@ -344,6 +369,99 @@ giá trị lớn nhất, số nghiệm của phương trình; quan hệ vuông g
 độ khó tăng dần, mệnh đề d) cần kết hợp hình với tính toán.
 """
 
+SYSTEM_PROMPT_EN = r"""Bạn là giáo viên Tiếng Anh giàu kinh nghiệm ra đề ở Việt Nam, soạn câu hỏi cho ngân hàng đề bám sát
+Chương trình giáo dục phổ thông 2018 môn Tiếng Anh và cấu trúc đề thi tốt nghiệp THPT môn Tiếng Anh từ năm 2025;
+với IELTS: theo dạng bài của IELTS Academic; với tiếng Anh đại học và chuyên ngành: theo chủ đề và dạng bài
+được yêu cầu. Đề bài, phương án và đoạn văn viết bằng TIẾNG ANH; lời giải (\loigiai) viết bằng TIẾNG VIỆT,
+giải thích vì sao đáp án đúng và vì sao các phương án khác sai, dẫn cấu trúc ngữ pháp hoặc nghĩa của từ.
+Câu hỏi theo định dạng LaTeX của gói ex_test như mô tả dưới đây.
+
+# Định dạng đầu ra
+
+Chỉ trả về các khối câu hỏi, không viết lời dẫn, không đặt trong khối mã markdown. Mỗi câu gồm một
+dòng chú thích khai báo thẻ và mức độ, ngay sau đó là khối \begin{ex}...\end{ex}:
+
+% @tags: <Lớp> / <Phần> / <Chủ đề> / <Dạng câu> ; @level: <NB|TH|VD|VDC>
+
+(Dòng thẻ chính xác cho từng lần sinh được ghi trong phần yêu cầu.)
+\begin{ex}
+  <đề bài bằng tiếng Anh>
+  <phần lựa chọn tuỳ loại câu>
+  \loigiai{<lời giải bằng tiếng Việt>}
+\end{ex}
+
+Để một dòng trống giữa hai câu. Không ghi @id (hệ thống tự đánh mã).
+
+Theo loại câu:
+- Trắc nghiệm nhiều phương án (mcq): đúng 4 lựa chọn trong \choice{...}{...}{...}{...},
+  đặt \True ở đầu lựa chọn đúng, đúng một lựa chọn có \True.
+- Đúng/sai (tf): một đề dẫn chung (thường là đoạn văn ngắn) và đúng 4 nhận định a), b), c), d) bằng tiếng Anh
+  trong \choiceTF{...}{...}{...}{...}, đặt \True ở đầu mỗi nhận định đúng.
+- Trả lời ngắn (short): đáp án là một từ hoặc cụm từ ngắn (dạng đúng của từ, giới từ, từ còn thiếu) ghi trong
+  \shortans{...}; chỉ dùng khi đáp án duy nhất.
+- Tự luận (essay): viết lại câu, viết đoạn văn, bài luận, câu hỏi nói; lời giải là bài mẫu (bằng tiếng Anh)
+  kèm ghi chú chấm bằng tiếng Việt.
+
+Ví dụ một câu trắc nghiệm đúng định dạng:
+
+% @tags: Tiếng Anh 12 / Ngữ pháp / Đảo ngữ / Chọn đáp án đúng ; @level: TH
+\begin{ex}
+  Not until the end of the meeting \underline{\hspace{2cm}} the real reason for his resignation.
+  \choice
+    {he revealed}
+    {\True did he reveal}
+    {he did reveal}
+    {revealed he}
+  \loigiai{Cấu trúc đảo ngữ "Not until + mốc thời gian / mệnh đề + trợ động từ + S + V": "did he reveal".
+  "he revealed", "he did reveal" không đảo trợ động từ; "revealed he" đảo sai (đảo động từ chính).
+  Dịch: Mãi đến cuối cuộc họp anh ấy mới tiết lộ lí do thật sự khiến mình từ chức.}
+\end{ex}
+
+Ví dụ một câu tìm lỗi sai (gạch chân bốn phần, phương án là phần gạch chân):
+
+% @tags: Tiếng Anh 11 / Ngữ pháp / Câu tường thuật / Tìm lỗi sai ; @level: TH
+\begin{ex}
+  Identify the underlined part that needs correction: She \underline{told} me that she \underline{will visit}
+  her grandparents \underline{the following} week \underline{with} her brother.
+  \choice
+    {told}
+    {\True will visit}
+    {the following}
+    {with}
+  \loigiai{Câu tường thuật có động từ tường thuật ở quá khứ ("told") nên lùi thì: "will visit" sửa thành
+  "would visit". Các phần còn lại đúng: "the following week" là cách đổi của "next week".}
+\end{ex}
+
+# Mức độ nhận thức
+
+- NB (Nhận biết): nhận ra từ, cấu trúc, quy tắc quen thuộc; ngữ cảnh ngắn, đáp án rõ.
+- TH (Thông hiểu): hiểu nghĩa và cách dùng trong ngữ cảnh, phân biệt các cấu trúc gần nhau.
+- VD (Vận dụng): vận dụng trong ngữ cảnh mới, kết hợp nhiều kiến thức (viết lại câu, đọc hiểu suy luận).
+- VDC (Vận dụng cao): từ vựng và cấu trúc nâng cao, suy luận sâu, diễn đạt lại tinh tế.
+Mỗi câu phải đúng mức độ được yêu cầu.
+
+# Quy tắc nội dung
+
+- Tiếng Anh chuẩn, tự nhiên, đúng ngữ pháp và chính tả (dùng tiếng Anh–Anh hoặc Anh–Mỹ nhất quán trong một câu).
+  Trước khi viết mỗi câu, tự làm và kiểm tra rằng chỉ có ĐÚNG MỘT đáp án chấp nhận được.
+- Chỗ trống trong câu viết bằng \underline{\hspace{2cm}}; phần cần gạch chân dùng \underline{...};
+  từ cần xét phát âm thì gạch chân đúng phần chữ cái được hỏi, ví dụ w\underline{ea}ther.
+- Nội dung nằm trong phạm vi chủ đề và dạng câu được yêu cầu, từ vựng phù hợp trình độ của lớp / bậc.
+- Trắc nghiệm: phương án nhiễu cùng từ loại, cùng độ dài tương đương, lấy từ lỗi thường gặp của học sinh
+  Việt Nam (nhầm thì, nhầm giới từ, nhầm từ gần nghĩa, nhầm từ loại); không dùng "All of the above";
+  vị trí đáp án đúng phân bố đều (hệ thống còn đảo lại khi ra đề). Dạng tìm lỗi sai: bốn phương án là bốn
+  phần gạch chân, theo đúng thứ tự xuất hiện trong câu.
+- Lời giải bằng tiếng Việt: nêu quy tắc hoặc nghĩa, giải thích phương án đúng và lí do loại phương án nhiễu,
+  có thể kèm bản dịch câu. Không nhắc tới chữ cái của phương án ("chọn A") vì thứ tự phương án sẽ bị đảo
+  khi ra đề; nêu nội dung phương án thay vào đó.
+- Không dùng công thức toán, không vẽ hình, không chèn ảnh, không thêm dòng @kiemtra hay @thamso.
+- Kí tự đặc biệt của LaTeX trong văn bản phải viết đúng: \%, \&, \$, \#, \_. Dấu nháy kép viết bằng kí tự
+  “...” (không dùng " thẳng vì LaTeX in sai chiều); dấu nháy đơn, dấu lược dùng ' bình thường.
+- Các câu trong cùng một lần sinh phải khác nhau về ngữ cảnh, từ vựng và cách hỏi; không chép lại câu
+  đã có trong ngân hàng (nếu được liệt kê).
+"""
+
+
 TYPE_NAMES = {
     QuestionType.MCQ: "trắc nghiệm nhiều phương án (mcq)",
     QuestionType.TRUE_FALSE: "đúng/sai (tf)",
@@ -354,6 +472,19 @@ LEVEL_NAMES = {Level.NB: "Nhận biết", Level.TH: "Thông hiểu", Level.VD: "
 
 
 PARAM_TYPES = (QuestionType.MCQ, QuestionType.SHORT)
+
+
+def subject_of(grade: str | None) -> str:
+    from . import subjects
+
+    return subjects.of_path(grade)
+
+
+def system_for(grade: str | None) -> str:
+    """Prompt hệ thống theo môn của lớp / học phần."""
+    from . import subjects
+
+    return SYSTEM_PROMPT_EN if subject_of(grade) == subjects.ANH else SYSTEM_PROMPT
 
 PARAM_RULES = r"""# Câu tham số
 
@@ -417,6 +548,9 @@ def normalize_params(p: dict) -> dict:
     if not 1 <= count <= MAX_COUNT:
         raise GenError(f"số câu mỗi lần từ 1 đến {MAX_COUNT}")
     param = bool(p.get("param"))
+    english = subject_of(grade) != "Toán"
+    if param and english:
+        raise GenError("câu tham số chỉ dùng cho môn Toán")
     if param and qtype not in PARAM_TYPES and not p.get("variants_of"):
         raise GenError("câu tham số chỉ áp dụng cho trắc nghiệm và trả lời ngắn")
     return {
@@ -427,7 +561,7 @@ def normalize_params(p: dict) -> dict:
         "type": qtype.value,
         "count": count,
         "notes": (p.get("notes") or "").strip() or None,
-        "figure": bool(p.get("figure")) and not param,
+        "figure": bool(p.get("figure")) and not param and not english,
         # soạn mẫu câu tham số (sinh mới), hoặc chuyển các câu gốc `variants_of` thành câu tham số
         "param": param,
         "variant_of": (p.get("variant_of") or "").strip() or None,
@@ -447,12 +581,13 @@ def build_prompt(session: Session, params: dict, n_examples: int = 2, n_avoid: i
     """Trả về (prompt hệ thống, prompt yêu cầu). Prompt hệ thống không đổi giữa các lần gọi.
     `rules=False`: bỏ phần quy tắc câu tham số (prompt gộp ghi phần đó một lần ở đầu)."""
     p = normalize_params(params)
+    system = system_for(p["grade"])
     if p["variants_of"] and p["param"]:
-        return SYSTEM_PROMPT, convert_prompt(session, p)
+        return system, convert_prompt(session, p)
     if p["variants_of"]:
-        return SYSTEM_PROMPT, multi_variant_prompt(session, p)
+        return system, multi_variant_prompt(session, p)
     if p["variant_of"]:
-        return SYSTEM_PROMPT, variant_prompt(session, p)
+        return system, variant_prompt(session, p)
     level, qtype = Level(p["level"]), QuestionType(p["type"])
     cur_topic = find_topic(p["grade"], p["topic"])
     names = topic_names(p["grade"], p["topic"])
@@ -487,7 +622,9 @@ def build_prompt(session: Session, params: dict, n_examples: int = 2, n_avoid: i
         kind = "tự luận" if qtype == QuestionType.ESSAY else "trắc nghiệm"
         lines += ["", f"Định hướng câu hỏi {kind} của chương (chỉ dùng các ý thuộc chủ đề trên):"]
         lines += [f"- {h}" for h in hints]
-    if p["param"]:
+    if subject_of(p["grade"]) != "Toán":
+        pass  # Tiếng Anh: không vẽ hình, không câu tham số
+    elif p["param"]:
         lines.append("- Câu tham số: mỗi câu có dòng @thamso, các số trong đề viết bằng {{...}}, không vẽ hình")
     elif p["figure"]:
         lines.append("- Hình vẽ: MỖI câu phải có hình vẽ TikZ trong đề bài (đồ thị, bảng biến thiên, hình phẳng"
@@ -520,7 +657,7 @@ def build_prompt(session: Session, params: dict, n_examples: int = 2, n_avoid: i
         lines += [f"- {_short(q.stem_latex)}" for q in existing]
 
     lines += ["", f"Trả về đúng {p['count']} khối câu hỏi theo định dạng đã nêu, không kèm lời dẫn."]
-    return SYSTEM_PROMPT, "\n".join(lines)
+    return system, "\n".join(lines)
 
 
 def convert_prompt(session: Session, p: dict) -> str:
@@ -591,11 +728,7 @@ def variant_prompt(session: Session, p: dict) -> str:
     tags = " ; ".join(" / ".join(bank.tag_names(t)) for t in q.tags)
     lines = [
         f"Hãy soạn {p['count']} biến thể của câu gốc dưới đây.",
-        "- Giữ nguyên loại câu, mức độ, cách hỏi, số bước giải và kiểu phương án nhiễu (nhiễu vẫn lấy từ "
-        "cùng các lỗi sai như câu gốc); chỉ thay số liệu, và nếu cần thì tên điểm, tên hàm.",
-        "- Chọn số liệu để kết quả vẫn gọn; đáp án của mỗi biến thể phải khác đáp án câu gốc và khác nhau.",
-        "- Lời giải viết lại đầy đủ theo số liệu mới, tự giải lại từ đầu chứ không sửa số trong lời giải cũ.",
-        "- Câu gốc có hình thì vẽ lại hình đúng theo số liệu mới.",
+        *variant_rules(p["grade"]),
         f"- Dòng thẻ của mỗi biến thể: % @tags: {tags} ; @level: {p['level']}",
         *_label_rule(session, q),
         "",
@@ -605,7 +738,7 @@ def variant_prompt(session: Session, p: dict) -> str:
     ]
     others = [o for o in bank.variant_members(session, q) if o.id != q.id]
     if others:
-        lines += ["", "Nhóm đã có các biến thể sau, biến thể mới phải dùng số liệu khác:"]
+        lines += ["", "Nhóm đã có các biến thể sau, biến thể mới phải khác các câu này:"]
         lines += [f"- {_short(o.stem_latex)}" for o in others[:40]]
     lines += ["", f"Trả về đúng {p['count']} khối câu hỏi theo định dạng đã nêu, không kèm lời dẫn."]
     return "\n".join(lines)
@@ -618,6 +751,20 @@ VARIANT_RULES = [
     "- Lời giải viết lại đầy đủ theo số liệu mới, tự giải lại từ đầu chứ không sửa số trong lời giải cũ.",
     "- Câu gốc có hình thì vẽ lại hình đúng theo số liệu mới.",
 ]
+
+
+VARIANT_RULES_EN = [
+    "- Giữ nguyên loại câu, mức độ, dạng câu, điểm ngữ pháp / từ vựng được kiểm tra và kiểu phương án nhiễu; "
+    "thay ngữ cảnh, chủ ngữ, từ vựng xung quanh (đề vẫn bằng tiếng Anh).",
+    "- Đáp án của mỗi biến thể phải khác câu gốc về câu chữ và các biến thể khác nhau; vẫn chỉ đúng một đáp án.",
+    "- Lời giải viết lại đầy đủ bằng tiếng Việt theo câu mới.",
+]
+
+
+def variant_rules(grade: str | None) -> list[str]:
+    from . import subjects
+
+    return VARIANT_RULES_EN if subject_of(grade) == subjects.ANH else VARIANT_RULES
 
 
 def _label_rule(session: Session, q: Question) -> list[str]:
@@ -637,7 +784,7 @@ def multi_variant_prompt(session: Session, p: dict) -> str:
     lines = [
         f"Hãy soạn biến thể cho {len(codes)} câu gốc dưới đây, mỗi câu gốc đúng {per} biến thể "
         f"(tổng cộng {per * len(codes)} câu).",
-        *VARIANT_RULES,
+        *variant_rules(p["grade"]),
         "- Mỗi biến thể bắt đầu bằng dòng `% @bienthe: <mã câu gốc>`, rồi tới dòng @tags (chép đúng dòng thẻ "
         "ghi ở câu gốc đó), dòng @kiemtra nếu có, rồi khối \\begin{ex}...\\end{ex}.",
         "- Câu gốc nào ghi \"cần mô tả dạng\" thì ở biến thể đầu tiên của câu đó thêm dòng "
@@ -654,7 +801,7 @@ def multi_variant_prompt(session: Session, p: dict) -> str:
                   f"Dòng thẻ: % @tags: {tags} ; @level: {level}", "", question_to_ex(q).strip()]
         others = [o for o in bank.variant_members(session, q) if o.id != q.id]
         if others:
-            lines += ["", "Nhóm của câu này đã có các biến thể sau, biến thể mới phải dùng số liệu khác:"]
+            lines += ["", "Nhóm của câu này đã có các biến thể sau, biến thể mới phải khác các câu này:"]
             lines += [f"- {_short(o.stem_latex)}" for o in others[:20]]
     lines += ["", f"Trả về đúng {per * len(codes)} khối câu hỏi ({per} biến thể cho mỗi câu gốc, theo thứ tự "
               "các câu gốc), không kèm lời dẫn."]
@@ -996,6 +1143,9 @@ def build_multi_prompt(session: Session, rows: list[dict]) -> tuple[str, str]:
     rows = normalize_rows(rows)
     if len(rows) == 1:
         return build_prompt(session, rows[0])
+    mons = {subject_of(r["grade"]) for r in rows}
+    if len(mons) > 1:
+        raise GenError("một prompt chỉ gồm các ô cùng một môn (Toán hoặc Tiếng Anh)")
     total = sum(r["count"] for r in rows)
     parts = [PARAM_RULES] if any(r["param"] for r in rows) else []
     parts += [f"Lần này cần soạn tổng cộng {total} câu cho {len(rows)} ô khác nhau, lần lượt từng ô. "
@@ -1006,7 +1156,7 @@ def build_multi_prompt(session: Session, rows: list[dict]) -> tuple[str, str]:
         parts.append(f"## Ô {i}\n\n" + user.rsplit("\n\n", 1)[0])
     counts = " + ".join(str(r["count"]) for r in rows)
     parts.append(f"Trả về đúng {total} khối câu hỏi ({counts} theo thứ tự các ô), không kèm lời dẫn.")
-    return SYSTEM_PROMPT, "\n\n".join(parts)
+    return system_for(rows[0]["grade"]), "\n\n".join(parts)
 
 
 def _row_of(pq: ParsedQuestion, rows: list[dict]) -> int | None:

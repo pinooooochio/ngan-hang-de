@@ -351,9 +351,16 @@ def question_query(
     text: str | None = None,
     source: str | None = None,
     group: str | None = None,
+    mon: str | None = None,
 ) -> Select:
-    """Câu truy vấn lọc câu hỏi. `tag` là đường dẫn slug hoặc tên; khớp cả các nút con."""
+    """Câu truy vấn lọc câu hỏi. `tag` là đường dẫn slug hoặc tên; khớp cả các nút con. `mon` lọc theo môn
+    học (gốc thẻ)."""
+    from . import subjects
+
     stmt = select(Question)
+    cond = subjects.question_filter(mon, Question.id)
+    if cond is not None:
+        stmt = stmt.where(cond)
     if tag:
         stmt = stmt.where(Question.id.in_(_tag_filter(tag)))
     if level:
@@ -386,8 +393,9 @@ def find_questions(
     level: Level | None = None,
     type: QuestionType | None = None,
     approved_only: bool = False,
+    mon: str | None = None,
 ) -> list[Question]:
-    stmt = question_query(tag, level, type, Status.APPROVED if approved_only else None)
+    stmt = question_query(tag, level, type, Status.APPROVED if approved_only else None, mon=mon)
     return list(session.scalars(stmt.order_by(Question.code)))
 
 

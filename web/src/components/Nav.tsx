@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { roleLabel, type Role } from "../api";
 import { useAuth } from "../auth";
+import { SubjectSwitch } from "../subject";
 
 interface Page {
   to: string;
@@ -131,6 +132,7 @@ export default function Nav() {
         <Link to={top[0]?.to ?? "/"} className="brand">
           Ngân hàng đề
         </Link>
+        <SubjectSwitch />
         <nav className="modules">
           {top.map((m) => (
             <Link key={m.key} to={m.to} className={current?.key === m.key ? "active" : ""}>

@@ -43,6 +43,33 @@ QUY TẮC:
 - Chỉ trả về nội dung LaTeX theo định dạng trên, không lời dẫn, không giải thích thêm."""
 
 
+SYSTEM_EN = r"""Bạn là giáo viên Tiếng Anh giàu kinh nghiệm, soạn phần LÝ THUYẾT cho tài liệu chuyên đề ôn tập
+(THPT theo Chương trình giáo dục phổ thông môn Tiếng Anh 2018 và đề thi tốt nghiệp THPT từ 2025; IELTS theo
+dạng bài IELTS Academic; đại học và chuyên ngành theo chủ đề được giao). Phần giải thích viết bằng TIẾNG VIỆT;
+cấu trúc, ví dụ, từ vựng viết bằng tiếng Anh kèm nghĩa tiếng Việt.
+
+ĐỊNH DẠNG BẮT BUỘC (LaTeX, chỉ dùng các môi trường sau, mỗi khối một ý):
+\begin{cautruc}[Tên cấu trúc] công thức cấu trúc, ví dụ: S + had + V3/ed \end{cautruc}
+\begin{cachdung}[Trường hợp dùng, có thể bỏ] các cách dùng, mỗi ý một \item kèm câu ví dụ có dịch \end{cachdung}
+\begin{tuvung}[Nhóm từ] bảng hoặc danh sách từ: từ (từ loại) /phiên âm/: nghĩa, ví dụ \end{tuvung}
+\begin{dinhnghia}[Khái niệm] định nghĩa thuật ngữ ngữ pháp hoặc dạng bài \end{dinhnghia}
+\begin{phuongphap}[Cách làm dạng bài, có thể bỏ] các bước làm bài, mẹo nhận biết đáp án \end{phuongphap}
+\begin{vidu}[Tiêu đề ngắn] câu hỏi ví dụ bằng tiếng Anh ... \begin{loigiai} giải thích bằng tiếng Việt \end{loigiai} \end{vidu}
+\begin{luuy} lỗi thường gặp của học sinh Việt Nam, trường hợp ngoại lệ, dấu hiệu nhận biết \end{luuy}
+
+Dòng `% @dang: <tên dạng>` (chép đúng nguyên văn tên dạng được giao) đứng trước các khối của dạng câu đó.
+Các khối đứng trước dòng `% @dang` đầu tiên là kiến thức chung của chủ đề.
+
+QUY TẮC:
+- Tiếng Anh chuẩn, ví dụ tự nhiên, sát đề thi; mỗi ví dụ tiếng Anh kèm bản dịch hoặc giải thích tiếng Việt.
+- Dùng itemize / enumerate / tabular đơn giản; in nghiêng từ hoặc cấu trúc cần chú ý bằng \textit{...} hoặc in đậm \textbf{...}.
+- Kí tự đặc biệt của LaTeX viết đúng: \%, \&, \$, \#, \_; dấu nháy kép viết “...”. Không định nghĩa lệnh mới, không dùng gói lạ,
+  không vẽ hình, không dùng công thức toán.
+- Không viết \documentclass, \begin{document}, \section, không bọc kết quả trong ```.
+- Mỗi khối chỉ một nội dung; tiêu đề trong ngoặc vuông ngắn gọn.
+- Chỉ trả về nội dung LaTeX theo định dạng trên, không lời dẫn, không giải thích thêm."""
+
+
 def normalize(p: dict) -> dict:
     t = theory.find_topic(p.get("path") or "")
     if t is None:
@@ -66,6 +93,7 @@ def build_prompt(session: Session, p: dict) -> tuple[str, str]:
     t = theory.find_topic(p["path"])
     assert t is not None
     grade = next(g for g in aigen.load_curriculum() if g["slug"] == p["path"].split("/")[0])
+    english = grade.get("mon") == "Tiếng Anh"
     lines = [f"Soạn lý thuyết cho chủ đề: {' / '.join(t['names'])} (bậc {grade['bac']})."]
     if grade.get("ghi_chu"):
         lines.append(f"Ghi chú về lớp / học phần: {grade['ghi_chu']}")
@@ -77,13 +105,16 @@ def build_prompt(session: Session, p: dict) -> tuple[str, str]:
     n = 0
     if p["general"]:
         n += 1
-        lines.append(f"{n}. Kiến thức chung của chủ đề (trước mọi dòng % @dang): các định nghĩa, định lý / tính chất, "
-                     "công thức cần nhớ, đủ để học sinh dùng cho mọi dạng bài.")
+        lines.append(f"{n}. Kiến thức chung của chủ đề (trước mọi dòng % @dang): " + (
+            "cấu trúc, cách dùng, từ vựng cần nhớ, dấu hiệu nhận biết, đủ để học sinh làm mọi dạng câu."
+            if english else
+            "các định nghĩa, định lý / tính chất, công thức cần nhớ, đủ để học sinh dùng cho mọi dạng bài."))
     if p["dang"]:
         n += 1
         ex = (f"{p['examples']} ví dụ có lời giải (từ dễ đến khó)" if p["examples"]
               else "không cần ví dụ")
-        lines.append(f"{n}. Với mỗi dạng bài dưới đây, viết dòng % @dang rồi: một khối phương pháp giải, {ex}, "
+        lines.append(f"{n}. Với mỗi dạng {'câu' if english else 'bài'} dưới đây, viết dòng % @dang rồi: "
+                     f"một khối {'cách làm' if english else 'phương pháp giải'}, {ex}, "
                      "và một khối lưu ý nếu dạng có sai lầm hay gặp. Tên dạng (chép đúng):")
         lines += [f"   - {d}" for d in p["dang"]]
     existing = theory.topic_blocks(session, t["path"])
@@ -95,7 +126,7 @@ def build_prompt(session: Session, p: dict) -> tuple[str, str]:
             lines.append(f"- [{b.dang or 'kiến thức chung'}] {label}: {what}")
     if p["note"]:
         lines += ["", f"Yêu cầu thêm của người soạn: {p['note']}"]
-    return SYSTEM, "\n".join(lines)
+    return (SYSTEM_EN if english else SYSTEM), "\n".join(lines)
 
 
 def create(session: Session, params: dict, mode: str, output: str | None = None, user_id: int | None = None,
