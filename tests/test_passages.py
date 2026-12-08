@@ -150,3 +150,36 @@ def test_ai_manual_batch_keeps_passage(client):
     assert p and p["code"] != "D-999999" and [q["passage"]["pos"] for q in qs[:3]] == [1, 2, 3]
     assert qs[3]["passage"] is None
     assert all(q["status"] == "draft" for q in qs)
+
+
+def test_topic_doc_takes_whole_clusters(client):
+    from sqlalchemy.orm import Session
+
+    from nganhangde import chuyende
+    from nganhangde.compile import latex_available
+
+    src = cloze("notice") + cloze("leaflet") + cloze("poster", 2)
+    codes = client.post("/api/import/commit", json={"source": src, "status": "approved"}).json()["added"]
+    path = "Tiếng Anh 12 / Điền từ vào đoạn văn"
+    lesson = ("% @chude\n\\begin{cachdung}[Lượng từ]\nAll + danh từ số nhiều.\n\\end{cachdung}\n"
+              f"% @dang: Thông báo, quảng cáo\n\\cauhoi{{{codes[6]}}}\n")
+    r = client.put("/api/theory/topic", json={"path": path, "source": lesson, "approve": True})
+    assert r.status_code == 200, r.text
+    cfg = {"title": "Chuyên đề điền từ", "parts": [{"path": path, "general": True, "dang": ["Thông báo, quảng cáo"]}],
+           "levels": {"TH": 4}}
+    r = client.post("/api/topic-docs", json=cfg)
+    assert r.status_code == 201, r.text
+    doc = r.json()
+    assert doc["mon"] == "Tiếng Anh"
+    ex = doc["outline"][0]["dang"][0]["exercises"]
+    # câu ví dụ (cụm poster) không làm bài tập; 4 câu không ghép vừa cụm 3 nên lấy 2 cụm, ghi chú lại
+    assert len(ex) == 6 and codes[6] not in [q["code"] for q in ex]
+    assert any("cả cụm" in n for n in doc["notes"]), doc["notes"]
+    with Session(client.app_ref.state.engine) as s:
+        row = s.get(chuyende.TopicDoc, doc["id"])
+        assert row.tex.count("\\begin{doanvan}") == 3 and "\\begin{cachdung}[Lượng từ]" in row.tex
+        assert "\\cho{4}" in row.tex and "\\cho{6}" in row.tex
+        if latex_available():
+            assert chuyende.run_pending(s) == 1
+            s.refresh(row)
+            assert row.status.value == "done", row.error
