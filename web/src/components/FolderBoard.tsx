@@ -54,9 +54,20 @@ export default function FolderBoard<T extends FolderItem>({ kind, mon, items, re
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
 
-  const reload = useCallback(() => {
-    api.folders(kind, mon).then(setFolders).catch((e: Error) => setError(e.message));
-  }, [kind, mon]);
+  const reload = useCallback(
+    () =>
+      api
+        .folders(kind, mon)
+        .then((rows) => {
+          setFolders(rows);
+          return rows;
+        })
+        .catch((e: Error) => {
+          setError(e.message);
+          return null;
+        }),
+    [kind, mon],
+  );
   useEffect(() => {
     reload();
     setView("recent");
@@ -126,9 +137,10 @@ export default function FolderBoard<T extends FolderItem>({ kind, mon, items, re
     try {
       const f = await api.createFolder({ kind, mon, name: "Thư mục mới", parent_id: parent });
       if (parent) setOpen((s) => new Set(s).add(parent));
-      reload();
+      // chờ cây thư mục có thư mục mới rồi mới mở nó, kèm ô đổi tên
+      await reload();
       setView(f.id);
-      setRenaming({ id: f.id, name: f.name });
+      setRenaming({ id: f.id, name: "" });
     } catch (e) {
       fail(e);
     }
@@ -230,6 +242,7 @@ export default function FolderBoard<T extends FolderItem>({ kind, mon, items, re
           {renaming?.id === selected.id ? (
             <input
               autoFocus
+              placeholder="Tên thư mục, Enter để lưu"
               value={renaming.name}
               onChange={(e) => setRenaming({ id: selected.id, name: e.target.value })}
               onBlur={saveName}
@@ -375,6 +388,11 @@ export default function FolderBoard<T extends FolderItem>({ kind, mon, items, re
               role="button"
               tabIndex={0}
               onClick={() => setView(f.id)}
+              onDoubleClick={() => {
+                setView(f.id);
+                setRenaming({ id: f.id, name: f.name });
+              }}
+              title="Bấm đúp để đổi tên"
               onKeyDown={(e) => e.key === "Enter" && setView(f.id)}
               draggable
               onDragStart={startDrag({ type: "folder", id: f.id })}
