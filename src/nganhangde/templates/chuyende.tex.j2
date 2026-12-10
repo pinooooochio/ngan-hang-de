@@ -16,7 +16,7 @@
 % @@CAU << q.code >>
 << q.stem >>
 <% if q.type == "mcq" %>
-\luachon[<< q.correct_index if solutions else 0 >>]<% for c in q.choices %>{<< c.content >>}<% endfor %>
+\luachon[<< q.correct_index if solutions else 0 >>]<% for c in q.choices %>{<< c.content >>}<% endfor %><% if q.choices|length == 3 %>{}<% endif %>
 <% elif q.type == "tf" %>
 <% for c in q.choices %>
 \menhde{<< "abcd"[loop.index0] >>}{<< c.content >>}{<% if solutions %><< "Đúng" if c.correct else "Sai" >><% endif %>}

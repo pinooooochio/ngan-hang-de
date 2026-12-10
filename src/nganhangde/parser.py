@@ -134,6 +134,18 @@ def strip_comments(s: str) -> str:
     return re.sub(r"(?<!\\)%.*", "", s)
 
 
+FIXED_ORDERS = (("true", "false", "not given"), ("yes", "no", "not given"))
+
+
+def _plain(text: str) -> str:
+    return re.sub(r"[^a-z ]", "", re.sub(r"\\[a-zA-Z]+", "", text).lower()).strip()
+
+
+def fixed_order(choices) -> bool:
+    """Ba phương án TRUE / FALSE / NOT GIVEN hoặc YES / NO / NOT GIVEN đúng thứ tự: giữ nguyên chỗ khi ra đề."""
+    return tuple(_plain(c.content) for c in choices) in FIXED_ORDERS
+
+
 def read_group(s: str, i: int) -> tuple[str, int]:
     """Đọc nhóm ``{...}`` bắt đầu từ vị trí i (bỏ qua khoảng trắng). Trả về (nội dung, vị trí sau ``}``)."""
     n = len(s)
@@ -249,9 +261,28 @@ def split_tags(value: str) -> list[list[str]]:
         paths.append(tok)
     out = []
     for path in paths:
-        names = [" ".join(p.split()) for p in path.split("/") if p.strip()]
+        names = merge_slashes([" ".join(p.split()) for p in path.split("/") if p.strip()])
         if names:
             out.append(names)
+    return out
+
+
+def merge_slashes(names: list[str]) -> list[str]:
+    """Ghép lại tên có dấu "/" trong khung chương trình ("True / False / Not Given") bị tách thành nhiều tầng."""
+    known = {n for n in known_names() if "/" in n}
+    if not known:
+        return names
+    out: list[str] = []
+    i = 0
+    while i < len(names):
+        for j in range(len(names), i + 1, -1):
+            if _norm(" / ".join(names[i:j])) in known:
+                out.append(" / ".join(names[i:j]))
+                i = j
+                break
+        else:
+            out.append(names[i])
+            i += 1
     return out
 
 
@@ -280,7 +311,9 @@ def parse_block(raw: str, preamble: str, line: int, defaults: dict[str, str] | N
         i = skip_optional(body, after)
         groups = []
         try:
-            for _ in range(MACROS[name]):
+            for k in range(MACROS[name]):
+                if name == "choice" and k >= 3 and not body[i:].lstrip().startswith("{"):
+                    break  # trắc nghiệm 3 phương án (True/False/Not Given, Yes/No/Not Given)
                 g, i = read_group(body, i)
                 groups.append(g)
         except ValueError as e:
@@ -295,6 +328,9 @@ def parse_block(raw: str, preamble: str, line: int, defaults: dict[str, str] | N
                 pinned = bool(PIN_RE.search(g))
                 content = clean(PIN_RE.sub("", TRUE_RE.sub("", g)))
                 q.choices.append(ParsedChoice(content, correct, pinned))
+            if name == "choice" and fixed_order(q.choices):
+                for c in q.choices:
+                    c.pinned = True
         elif name == "shortans":
             q.type = QuestionType.SHORT
             q.short_answer = groups[0].strip()
@@ -340,8 +376,8 @@ def validate(q: ParsedQuestion) -> None:
         if not q.passage.content:
             q.errors.append("đoạn văn trống")
     if q.type == QuestionType.MCQ:
-        if len(q.choices) != 4:
-            q.errors.append(f"trắc nghiệm cần 4 lựa chọn, có {len(q.choices)}")
+        if len(q.choices) not in (3, 4):
+            q.errors.append(f"trắc nghiệm cần 4 lựa chọn (hoặc 3), có {len(q.choices)}")
         n_true = sum(c.is_correct for c in q.choices)
         if n_true != 1:
             q.errors.append(f"trắc nghiệm cần đúng 1 \\True, có {n_true}")

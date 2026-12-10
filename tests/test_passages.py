@@ -183,3 +183,85 @@ def test_topic_doc_takes_whole_clusters(client):
             assert chuyende.run_pending(s) == 1
             s.refresh(row)
             assert row.status.value == "done", row.error
+
+
+TFNG = r"""
+% @tags: IELTS / Reading / True / False / Not Given ; @level: TH
+\begin{doanvan}[Do the following statements agree with the information given in the passage?]
+Honeybees communicate the location of food through a waggle dance.
+
+\begin{ex}
+  Honeybees use dance to share where food is.
+  \choice{\True TRUE}{FALSE}{NOT GIVEN}
+  \loigiai{Đoạn văn nói rõ ong dùng điệu nhảy để báo vị trí thức ăn.}
+\end{ex}
+\begin{ex}
+  Honeybees dance only in summer.
+  \choice{TRUE}{FALSE}{\True NOT GIVEN}
+  \loigiai{Đoạn văn không nhắc tới mùa.}
+\end{ex}
+\end{doanvan}
+"""
+
+
+def test_three_choice_tfng_keeps_order(client):
+    qs = parse_text(TFNG)
+    assert [len(q.choices) for q in qs] == [3, 3] and all(q.ok for q in qs)
+    assert all(c.pinned for q in qs for c in q.choices)
+    other = parse_text(r"""
+\begin{ex}
+  Pick one.
+  \choice{\True red}{green}{blue}
+\end{ex}
+\begin{ex}
+  Pick two.
+  \choice{\True red}{green}
+\end{ex}
+""")
+    assert other[0].ok and not any(c.pinned for c in other[0].choices)
+    assert not other[1].ok
+
+    codes = client.post("/api/import/commit", json={"source": TFNG, "status": "approved"}).json()["added"]
+    assert len(codes) == 2
+    exam = client.post("/api/exams", json={"title": "IELTS", "mon": "Tiếng Anh", "variants": 3, "sections": [
+        {"name": "Reading", "type": "mcq", "pick": [{"count": 2}]}]})
+    assert exam.status_code == 201, exam.text
+    detail = client.get(f"/api/exams/{exam.json()['id']}").json()
+    for v in detail["variants"]:
+        for q in v["data"]["sections"][0]["questions"]:
+            assert [c["content"] for c in q["choices"]] == ["TRUE", "FALSE", "NOT GIVEN"]
+    from nganhangde.compile import latex_available
+
+    if latex_available():
+        from sqlalchemy.orm import Session
+
+        from nganhangde import builds
+
+        with Session(client.app_ref.state.engine) as s:
+            builds.run_pending(s)
+        files = client.get(f"/api/exams/{exam.json()['id']}").json()["files"]
+        assert files and all(f["status"] == "done" for f in files), files
+
+
+def test_slash_in_curriculum_name_is_one_tag(client):
+    from nganhangde.parser import split_tags
+
+    path = "IELTS / Reading / Đọc hiểu thông tin / True / False / Not Given"
+    assert split_tags(path) == [["IELTS", "Reading", "Đọc hiểu thông tin", "True / False / Not Given"]]
+    # câu cũ bị tách thành ba tầng thẻ: khởi động / nút Ghép lại sửa
+    from sqlalchemy.orm import Session
+
+    from nganhangde import bank
+
+    code = client.post("/api/import/commit", json={"source": TFNG.replace(
+        "IELTS / Reading / True / False / Not Given", "IELTS / Reading / Đọc hiểu thông tin / True / False / Not Given"),
+        "status": "approved"}).json()["added"][0]
+    q = client.get(f"/api/questions/{code}").json()
+    assert q["tags"][0]["names"][-1] == "True / False / Not Given"
+    with Session(client.app_ref.state.engine) as s:
+        qq = bank.get_question(s, code)
+        qq.tags = [bank.get_or_create_path(s, ["IELTS", "Reading", "Đọc hiểu thông tin", "True", "False", "Not Given"])]
+        s.commit()
+        fixed = bank.repair_split_tags(s)
+        assert any(c["code"] == code for c in fixed)
+        assert bank.tag_names(bank.get_question(s, code).tags[0])[-1] == "True / False / Not Given"
