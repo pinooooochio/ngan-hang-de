@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, type TopicDocDetail, type TopicDocSummary } from "../api";
 import { useAuth } from "../auth";
 import SpaceOption from "../components/SpaceOption";
+import FolderBoard from "../components/FolderBoard";
 import { useFollowMon, useSubject } from "../subject";
 
 const STATUS = { pending: "Đang chờ biên dịch", running: "Đang biên dịch PDF…", done: "Đã có PDF", failed: "Lỗi biên dịch" };
@@ -20,49 +21,41 @@ export function TopicDocListPage() {
     <div>
       <div className="toolbar">
         <h2>Chuyên đề · {mon}</h2>
-        <span className="spacer" />
-        <Link className="button primary" to="/chuyen-de/moi">
-          Tạo chuyên đề
-        </Link>
       </div>
       <p className="hint">Lý thuyết đã duyệt và bài tập tự luyện theo chủ đề, đáp án và lời giải ở cuối quyển, xuất PDF.</p>
       {error && <div className="alert error">{error}</div>}
-      {rows && !rows.length && <p className="muted">Chưa có chuyên đề {mon} nào.</p>}
-      {rows && rows.length > 0 && (
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Chuyên đề</th>
-              <th>Chủ đề</th>
-              <th>Bài tập</th>
-              <th>Người tạo</th>
-              <th>Ngày tạo</th>
-              <th>PDF</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((d) => (
-              <tr key={d.id}>
-                <td>
-                  <Link to={`/chuyen-de/${d.id}`}>{d.title}</Link>
-                </td>
-                <td className="small">{d.topics.join(", ")}</td>
-                <td>{d.count}</td>
-                <td>{d.username ?? ""}</td>
-                <td className="nowrap small">{d.created_at.replace("T", " ")}</td>
-                <td className={d.status === "failed" ? "error-text" : "muted"}>
-                  {d.status === "done" ? (
-                    <a href={`/api/topic-docs/${d.id}/chuyen-de.pdf`} target="_blank" rel="noreferrer">
-                      Mở PDF
-                    </a>
-                  ) : (
-                    STATUS[d.status]
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {rows && (
+        <FolderBoard
+          kind="chuyende"
+          mon={mon}
+          noun="chuyên đề"
+          items={rows}
+          onMoved={(id, folder_id) => setRows((xs) => xs && xs.map((d) => (d.id === id ? { ...d, folder_id } : d)))}
+          actions={
+            <Link className="button primary" to="/chuyen-de/moi">
+              Tạo chuyên đề
+            </Link>
+          }
+          emptyText={<>Chưa có chuyên đề {mon} nào.</>}
+          renderItem={(d) => (
+            <>
+              <Link to={`/chuyen-de/${d.id}`} className="folder-item-title">
+                {d.title}
+              </Link>{" "}
+              {d.status === "done" ? (
+                <a className="small" href={`/api/topic-docs/${d.id}/chuyen-de.pdf`} target="_blank" rel="noreferrer">
+                  Mở PDF
+                </a>
+              ) : (
+                <span className={`small ${d.status === "failed" ? "error-text" : "muted"}`}>{STATUS[d.status]}</span>
+              )}
+              <div className="muted small">
+                {d.topics.join(", ")} · {d.count} bài tập{d.username ? ` · ${d.username}` : ""} · tạo{" "}
+                {d.created_at.replace("T", " ").slice(0, 16)}
+              </div>
+            </>
+          )}
+        />
       )}
     </div>
   );

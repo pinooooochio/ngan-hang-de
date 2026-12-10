@@ -172,6 +172,8 @@ class Exam(Base):
     published: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     # mỗi lượt làm, câu có nhóm biến thể được đổi sang biến thể người làm chưa gặp
     vary: Mapped[bool] = mapped_column(Boolean, default=True, server_default=false())
+    # thư mục trong kho đề (Folder kind="de"); trống là "Chưa phân loại"
+    folder_id: Mapped[int | None] = mapped_column(Integer, index=True)
 
     items: Mapped[list[ExamItem]] = relationship(
         back_populates="exam", order_by="ExamItem.position", cascade="all, delete-orphan"
@@ -460,6 +462,23 @@ class TopicDoc(Base):
     error: Mapped[str | None] = mapped_column(Text)
     error_question: Mapped[str | None] = mapped_column(String(64))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # thư mục trong danh sách chuyên đề (Folder kind="chuyende"); trống là "Chưa phân loại"
+    folder_id: Mapped[int | None] = mapped_column(Integer, index=True)
+
+
+class Folder(Base):
+    """Thư mục do người soạn tự tạo để xếp đề thi (kind="de") hoặc chuyên đề (kind="chuyende"), riêng từng
+    môn, lồng nhiều cấp (parent_id). Mỗi đề / chuyên đề nằm trong tối đa một thư mục."""
+
+    __tablename__ = "folders"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(16), index=True)
+    mon: Mapped[str] = mapped_column(String(32), index=True)
+    parent_id: Mapped[int | None] = mapped_column(Integer, index=True)  # không khoá ngoại: dễ chuyển / khôi phục
+    name: Mapped[str] = mapped_column(String(200))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
 
 
 class Setting(Base):

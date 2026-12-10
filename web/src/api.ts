@@ -147,6 +147,7 @@ export interface SectionSpec {
 }
 
 export interface ExamSpec {
+  folder_id?: number | null;
   title: string;
   /** Môn học: dòng "Mọi thẻ" chỉ lấy câu của môn này. */
   mon?: string;
@@ -229,6 +230,9 @@ export interface ExamSummary {
   chua?: SpaceSize | null;
   /** Môn học của đề (đề cũ: Toán). */
   mon?: string;
+  /** Thư mục trong kho đề (null: Chưa phân loại) và đường dẫn tên thư mục (chỉ có ở danh sách). */
+  folder_id?: number | null;
+  folder?: string[];
   /** Chỉ có khi học viên xem: file được tải và yêu cầu tải đáp án. */
   files?: ExamFile[];
   request?: { status: RequestStatus; note: string | null } | null;
@@ -732,6 +736,20 @@ export interface TopicDocSummary {
   topics: string[];
   /** Môn học (theo các chủ đề của chuyên đề). */
   mon?: string;
+  /** Thư mục trong danh sách chuyên đề (null: Chưa phân loại). */
+  folder_id?: number | null;
+}
+
+/** Thư mục xếp đề thi (kind "de") hoặc chuyên đề (kind "chuyende"), theo thứ tự cây. */
+export type FolderKind = "de" | "chuyende";
+export interface FolderRow {
+  id: number;
+  parent_id: number | null;
+  name: string;
+  depth: number;
+  /** Số mục nằm ngay trong thư mục / kể cả thư mục con. */
+  n: number;
+  total: number;
 }
 
 export interface TopicDocDetail extends TopicDocSummary {
@@ -1022,7 +1040,21 @@ export const api = {
   topicDocs: () => request<TopicDocSummary[]>("GET", "/api/topic-docs"),
   topicDoc: (id: number) => request<TopicDocDetail>("GET", `/api/topic-docs/${id}`),
   topicDocAvailability: (cfg: TopicDocConfig) => request<TopicDocAvailability[]>("POST", "/api/topic-docs/availability", cfg),
-  createTopicDoc: (cfg: TopicDocConfig) => request<TopicDocDetail>("POST", "/api/topic-docs", cfg),
+  createTopicDoc: (cfg: TopicDocConfig & { folder_id?: number | null }) => request<TopicDocDetail>("POST", "/api/topic-docs", cfg),
+  folders: (kind: FolderKind, mon: string) =>
+    request<FolderRow[]>("GET", `/api/folders?kind=${kind}&mon=${encodeURIComponent(mon)}`),
+  createFolder: (body: { kind: FolderKind; mon: string; name: string; parent_id?: number | null }) =>
+    request<{ id: number; name: string; parent_id: number | null }>("POST", "/api/folders", body),
+  updateFolder: (id: number, body: { name?: string; parent_id?: number | null }) =>
+    request<{ id: number; name: string; parent_id: number | null }>("PUT", `/api/folders/${id}`, body),
+  deleteFolder: (id: number) => request<{ moved: number; subfolders: number }>("DELETE", `/api/folders/${id}`),
+  quickFolders: (kind: FolderKind, mon: string) => request<{ created: string[] }>("POST", "/api/folders/quick", { kind, mon }),
+  moveToFolder: (kind: FolderKind, id: number, folder_id: number | null) =>
+    request<{ id: number; folder_id: number | null }>(
+      "PUT",
+      kind === "de" ? `/api/exams/${id}/folder` : `/api/topic-docs/${id}/folder`,
+      { folder_id },
+    ),
   refreshTopicDoc: (id: number, reselect: boolean) =>
     request<TopicDocDetail>("POST", `/api/topic-docs/${id}/refresh?reselect=${reselect}`),
   setTopicDocSpace: (id: number, size: SpaceSize | null) => request<TopicDocDetail>("PUT", `/api/topic-docs/${id}/chua`, { size }),

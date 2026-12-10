@@ -20,6 +20,7 @@ import { TagSelect } from "../components/TagTree";
 import ExamTopicPicker, { type Counts, type PickedTag } from "../components/ExamTopicPicker";
 import { useSubject } from "../subject";
 import SpaceOption from "../components/SpaceOption";
+import { FolderSelect } from "../components/FolderBoard";
 import { useAuth } from "../auth";
 import Tex from "../components/Tex";
 
@@ -107,6 +108,7 @@ export default function ExamNewPage() {
   const [firstCode, setFirstCode] = useState(101);
   const [vary, setVary] = useState(true);
   const [chua, setChua] = useState<SpaceSize | null>(null);
+  const [folderId, setFolderId] = useState<number | null>(null);
   const [sections, setSections] = useState<Section[]>(() => defaultFrame(mon));
   const [allGrades, setGrades] = useState<CurriculumGrade[]>([]);
   const grades = allGrades.filter((g) => (g.mon ?? "Toán") === mon);
@@ -152,6 +154,7 @@ export default function ExamNewPage() {
         if (e.duration) setDuration(e.duration);
         setVariants(e.n_variants || variants);
         setChua(e.chua ?? null);
+        setFolderId(e.folder_id ?? null);
         setMessage(`Đã lấy khung của đề "${e.title}" (bỏ các câu chọn tay). Có thể lưu thành khung để dùng lại.`);
       });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -322,6 +325,7 @@ export default function ExamNewPage() {
         first_code: firstCode,
         vary,
         chua,
+        folder_id: folderId,
         sections: sections.map(toSpec),
       });
       navigate(`/de/${exam.id}`);
@@ -367,6 +371,9 @@ export default function ExamNewPage() {
       <div className="vary-toggle">
         <SpaceOption value={chua} onChange={setChua} label="Xuất thêm bản chữa đề (dòng kẻ chấm sau mỗi câu, PDF riêng mỗi mã đề)" />
       </div>
+      <label className="inline folder-pick">
+        Lưu vào thư mục <FolderSelect kind="de" mon={mon} value={folderId} onChange={setFolderId} />
+      </label>
       <p className="hint">
         Mỗi đề lấy tối đa một câu của một nhóm biến thể, và ưu tiên câu ít được dùng nhất (trong các đề đã ghép và các lượt
         luyện).

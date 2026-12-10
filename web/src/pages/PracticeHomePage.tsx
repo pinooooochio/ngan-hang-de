@@ -31,6 +31,7 @@ export default function PracticeHomePage() {
   const [quick, setQuick] = useState<QuickSpec>({ mcq: 10, tf: 0, short: 0, essay: 0 });
   const { mon, inMon } = useSubject();
   const shownExams = exams.filter((e) => (e.mon ?? "Toán") === mon);
+  const hasFolders = shownExams.some((e) => e.folder?.length);
   useEffect(() => {
     if (quick.tag && !inMon(quick.tag)) setQuick((x) => ({ ...x, tag: undefined }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -144,27 +145,36 @@ export default function PracticeHomePage() {
               <div className="muted">Chưa có đề nào được mở. Khi admin mở đề, đề sẽ hiện ở đây.</div>
             )
           ) : (
-            <table className="table">
-              <tbody>
-                {shownExams.map((e) => (
-                  <tr key={e.id}>
-                    <td>
-                      {staff ? <Link to={`/de/${e.id}`}>{e.title}</Link> : <b>{e.title}</b>}
-                      {staff && !e.published && <span className="badge draft">Chưa mở cho học viên</span>}
-                      <div className="muted small">
-                        {e.n_questions} câu{e.duration ? ` · ${e.duration} phút` : ""} · {e.n_variants} mã đề
-                      </div>
-                      {!staff && <StudentFiles exam={e} onChange={(x) => setExams(exams.map((y) => (y.id === x.id ? x : y)))} />}
-                    </td>
-                    <td className="right">
-                      <button disabled={busy} onClick={() => start({ exam_id: e.id, timed })}>
-                        Làm đề
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="practice-groups">
+              {groupByFolder(shownExams).map(([name, list]) => (
+                <details key={name} open className={`practice-group${hasFolders ? "" : " flat"}`}>
+                  <summary>
+                    {name || (staff ? "Chưa phân loại" : "Đề khác")} <span className="muted small">{list.length} đề</span>
+                  </summary>
+                  <table className="table">
+                    <tbody>
+                      {list.map((e) => (
+                      <tr key={e.id}>
+                        <td>
+                          {staff ? <Link to={`/de/${e.id}`}>{e.title}</Link> : <b>{e.title}</b>}
+                          {staff && !e.published && <span className="badge draft">Chưa mở cho học viên</span>}
+                          <div className="muted small">
+                            {e.n_questions} câu{e.duration ? ` · ${e.duration} phút` : ""} · {e.n_variants} mã đề
+                          </div>
+                          {!staff && <StudentFiles exam={e} onChange={(x) => setExams(exams.map((y) => (y.id === x.id ? x : y)))} />}
+                        </td>
+                        <td className="right">
+                          <button disabled={busy} onClick={() => start({ exam_id: e.id, timed })}>
+                            Làm đề
+                          </button>
+                        </td>
+                      </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </details>
+              ))}
+            </div>
           )}
           <p className="hint">Mỗi lần làm lấy ngẫu nhiên một mã đề.</p>
         </section>
@@ -172,6 +182,17 @@ export default function PracticeHomePage() {
 
     </div>
   );
+}
+
+/** Nhóm đề theo đường dẫn thư mục ("Giải tích 1 › Cuối kì"), giữ thứ tự mới nhất trước; đề chưa phân loại để cuối. */
+function groupByFolder(exams: ExamSummary[]): [string, ExamSummary[]][] {
+  const groups = new Map<string, ExamSummary[]>();
+  for (const e of exams) {
+    const key = (e.folder ?? []).join(" › ");
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key)!.push(e);
+  }
+  return [...groups.entries()].sort(([a], [b]) => (a === "" ? 1 : b === "" ? -1 : a.localeCompare(b, "vi")));
 }
 
 /** File học viên tải được (đề; đáp án, lời giải khi admin đã đồng ý) và nút xin tải đáp án. */
