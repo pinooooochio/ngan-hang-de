@@ -67,5 +67,5 @@ def test_letter_reference_in_solution_warns():
 
 
 def test_wrong_choice_count_is_error():
-    [q] = parse_text(r"\begin{ex} X. \choice{\True a}{b}{c} \end{ex}")
+    [q] = parse_text(r"\begin{ex} X. \choice{\True a}{b} \end{ex}")  # 3 phương án được phép (TRUE/FALSE/NOT GIVEN)
     assert not q.ok

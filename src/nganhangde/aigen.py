@@ -395,6 +395,10 @@ dòng chú thích khai báo thẻ và mức độ, ngay sau đó là khối \beg
 Theo loại câu:
 - Trắc nghiệm nhiều phương án (mcq): đúng 4 lựa chọn trong \choice{...}{...}{...}{...},
   đặt \True ở đầu lựa chọn đúng, đúng một lựa chọn có \True.
+  Riêng dạng TRUE / FALSE / NOT GIVEN và YES / NO / NOT GIVEN (IELTS Reading): đúng 3 lựa chọn theo đúng thứ
+  tự \choice{TRUE}{FALSE}{NOT GIVEN} hoặc \choice{YES}{NO}{NOT GIVEN} (hệ thống giữ nguyên thứ tự này khi ra đề);
+  đề bài là một nhận định về đoạn văn; lời giải chỉ ra câu / ý trong đoạn văn làm căn cứ (hoặc vì sao không có
+  thông tin). TRUE/FALSE dùng cho thông tin, YES/NO dùng cho quan điểm của tác giả.
 - Đúng/sai (tf): một đề dẫn chung (thường là đoạn văn ngắn) và đúng 4 nhận định a), b), c), d) bằng tiếng Anh
   trong \choiceTF{...}{...}{...}{...}, đặt \True ở đầu mỗi nhận định đúng.
 - Trả lời ngắn (short): đáp án là một từ hoặc cụm từ ngắn (dạng đúng của từ, giới từ, từ còn thiếu) ghi trong

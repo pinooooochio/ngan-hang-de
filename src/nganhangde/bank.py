@@ -682,12 +682,23 @@ def _merge_split(paths: list[list[str]]) -> list[list[str]]:
 def repair_split_tags(session: Session, dry_run: bool = False) -> list[dict]:
     """Sửa thẻ của các câu import trước đây bị tách đôi ở dấu phẩy trong tên chủ đề. Trả về các thay đổi
     {"code", "before", "after"} (đường dẫn tên " / "); `dry_run` thì chỉ liệt kê, không sửa."""
+    from .parser import _norm, known_names, merge_slashes
+
     multi = select(QuestionTag.question_id).group_by(QuestionTag.question_id).having(func.count() > 1)
+    ids = set(session.scalars(multi))
+    # tên có dấu "/" ("True / False / Not Given") bị tách thành nhiều tầng thẻ
+    heads = {n.split(" / ")[0] for n in known_names() if " / " in n}
+    if heads:
+        roots = [t.path for t in session.scalars(select(TaxonomyNode)) if _norm(t.name) in heads]
+        for path in roots:
+            ids.update(session.scalars(select(QuestionTag.question_id).join(
+                TaxonomyNode, TaxonomyNode.id == QuestionTag.node_id).where(
+                TaxonomyNode.path.like(path + "/%"))))
     changes: list[dict] = []
     old_paths: set[str] = set()
-    for q in session.scalars(select(Question).where(Question.id.in_(multi)).order_by(Question.id)):
+    for q in session.scalars(select(Question).where(Question.id.in_(ids)).order_by(Question.id)):
         before = [tag_names(t) for t in q.tags]
-        after = _merge_split(before)
+        after = [merge_slashes(p) for p in _merge_split(before)]
         if after == before:
             continue
         changes.append({"code": q.code, "before": [" / ".join(p) for p in before],

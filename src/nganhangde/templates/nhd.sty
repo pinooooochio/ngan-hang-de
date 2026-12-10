@@ -37,7 +37,7 @@
 \newcommand{\cau}{\par\smallskip\stepcounter{cau}{\bfseries\color{blue!50!black}Câu \thecau.}\ }
 
 % Lựa chọn trắc nghiệm, tự xếp 4, 2 hoặc 1 lựa chọn trên một dòng.
-% \luachon[n]{A}{B}{C}{D}: n = 1..4 là đáp án đúng cần tô (0 = không tô)
+% \luachon[n]{A}{B}{C}{D}: n = 1..4 là đáp án đúng cần tô (0 = không tô); D rỗng: câu 3 phương án
 \newlength{\nhd@w}
 \newlength{\nhd@max}
 \newcommand{\nhd@label}[2]{%
@@ -57,16 +57,18 @@
   \par\noindent
   \ifdim\nhd@max<0.22\linewidth
     \nhd@opt{0.25\linewidth}{1}{A}{#2}\nhd@opt{0.25\linewidth}{2}{B}{#3}%
-    \nhd@opt{0.25\linewidth}{3}{C}{#4}\nhd@opt{0.25\linewidth}{4}{D}{#5}%
+    \nhd@opt{0.25\linewidth}{3}{C}{#4}\nhd@optD{0.25\linewidth}{#5}%
   \else\ifdim\nhd@max<0.47\linewidth
     \nhd@opt{0.5\linewidth}{1}{A}{#2}\nhd@opt{0.5\linewidth}{2}{B}{#3}\par\noindent
-    \nhd@opt{0.5\linewidth}{3}{C}{#4}\nhd@opt{0.5\linewidth}{4}{D}{#5}%
+    \nhd@opt{0.5\linewidth}{3}{C}{#4}\nhd@optD{0.5\linewidth}{#5}%
   \else
     \nhd@opt{\linewidth}{1}{A}{#2}\par\noindent
     \nhd@opt{\linewidth}{2}{B}{#3}\par\noindent
-    \nhd@opt{\linewidth}{3}{C}{#4}\par\noindent
-    \nhd@opt{\linewidth}{4}{D}{#5}%
+    \nhd@opt{\linewidth}{3}{C}{#4}%
+    \if\relax\detokenize{#5}\relax\else\par\noindent\nhd@opt{\linewidth}{4}{D}{#5}\fi
   \fi\fi\par}
+% phương án D (bỏ qua khi câu chỉ có 3 phương án)
+\newcommand{\nhd@optD}[2]{\if\relax\detokenize{#2}\relax\else\nhd@opt{#1}{4}{D}{#2}\fi}
 
 % Mệnh đề đúng/sai: \menhde{a}{nội dung}{kết quả} (kết quả rỗng ở đề học sinh)
 \newcommand{\menhde}[3]{\par\noindent\hspace*{1em}{\bfseries #1)}\ #2\ifx\relax#3\relax\else\ {\bfseries\color{nhddung}(#3)}\fi}
