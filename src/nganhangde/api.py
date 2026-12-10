@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from . import aigen, chuyende, overview, params, theory, theorygen, auth, backup, bank, builds, figures, generator, practice, render, serialize, subjects
+from . import aigen, chuyende, folders, overview, params, theory, theorygen, auth, backup, bank, builds, figures, generator, practice, render, serialize, subjects
 from .compile import compile_tex, latex_available
 from .db import get_url, upgrade_schema
 from .models import (
@@ -36,6 +36,7 @@ from .models import (
     Choice,
     BuildStatus,
     Exam,
+    Folder,
     ExamTemplate,
     GenerationBatch,
     Level,
@@ -214,6 +215,7 @@ class ExamIn(BaseModel):
     mon: str = "Toán"  # môn học: dòng "Mọi thẻ" chỉ lấy câu của môn này
     vary: bool = True  # đổi biến thể mỗi lần học viên làm
     chua: Literal["it", "vua", "nhieu"] | None = None  # bản chữa đề (dòng kẻ chấm sau mỗi câu)
+    folder_id: int | None = None  # lưu vào thư mục trong kho đề
     date: str | None = None
     duration: int | None = None
     variants: int = Field(1, ge=1, le=30)
@@ -241,6 +243,7 @@ def exam_spec(body: ExamIn) -> dict:
     data = body.model_dump(mode="json", exclude_none=True)
     data["seed"] = body.seed if body.seed is not None else random.randint(1, 10**6)
     data["section"] = data.pop("sections")
+    data.pop("folder_id", None)  # thư mục lưu ở cột riêng, không thuộc cấu hình đề
     return data
 
 
@@ -295,6 +298,7 @@ def exam_json(exam: Exam, full: bool = False) -> dict:
         "vary": bool(exam.vary),
         "chua": (exam.config or {}).get("chua"),
         "mon": (exam.config or {}).get("mon") or subjects.TOAN,
+        "folder_id": exam.folder_id,
     }
     if full:
         data.update(
@@ -303,6 +307,27 @@ def exam_json(exam: Exam, full: bool = False) -> dict:
             files=[build_json(exam.id, b) for b in exam.builds],
         )
     return data
+
+
+class FolderIn(BaseModel):
+    kind: Literal["de", "chuyende"] = "de"
+    mon: str = "Toán"
+    name: str = Field(min_length=1, max_length=200)
+    parent_id: int | None = None
+
+
+class FolderUpdateIn(BaseModel):
+    name: str | None = None
+    parent_id: int | None = None  # chỉ đổi khi có trong yêu cầu (null: lên cấp gốc)
+
+
+class FolderQuickIn(BaseModel):
+    kind: Literal["de", "chuyende"] = "de"
+    mon: str = "Toán"
+
+
+class MoveIn(BaseModel):
+    folder_id: int | None = None  # null: bỏ khỏi thư mục (Chưa phân loại)
 
 
 class SpaceIn(BaseModel):
@@ -547,6 +572,7 @@ class TheoryGenIn(BaseModel):
 
 class TopicDocIn(BaseModel):
     title: str = ""
+    folder_id: int | None = None  # lưu vào thư mục trong danh sách chuyên đề
     date: str | None = None
     parts: list[dict] = Field(default_factory=list)
     levels: dict[str, int] | None = None
@@ -1387,19 +1413,76 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
     @app.get("/api/exams")
     def list_exams(user: User = U, session: Session = S):
         stmt = select(Exam).order_by(Exam.created_at.desc(), Exam.id.desc())
+        by_id = {f.id: f for f in folders.all_folders(session, "de")}
         if not is_staff(user):
-            return [student_exam_json(session, user, e) for e in session.scalars(stmt.where(Exam.published.is_(True)))]
-        return [exam_json(e) for e in session.scalars(stmt)]
+            out = [student_exam_json(session, user, e) for e in session.scalars(stmt.where(Exam.published.is_(True)))]
+        else:
+            out = [exam_json(e) for e in session.scalars(stmt)]
+        for e in out:
+            e["folder"] = folders.path_names(by_id, e["folder_id"])
+        return out
 
     @app.post("/api/exams", status_code=201, dependencies=[STAFF])
     def create_exam(body: ExamIn, session: Session = S):
         try:
+            folders.get(session, body.folder_id, "de")
             exam = generator.build_exam(session, exam_spec(body))
-        except generator.SpecError as e:
+            if body.folder_id is not None:
+                folders.move_item(session, "de", exam, body.folder_id)
+                session.commit()
+        except (generator.SpecError, folders.FolderError) as e:
             session.rollback()
             raise HTTPException(422, str(e))
         builds.queue_builds(session, exam)
         return exam_json(exam, full=True)
+
+    # ---------- Thư mục (kho đề, chuyên đề) ----------
+
+    def load_folder(session: Session, folder_id: int) -> Folder:
+        f = session.get(Folder, folder_id)
+        if f is None:
+            raise HTTPException(404, f"không có thư mục #{folder_id}")
+        return f
+
+    def folder_call(session: Session, fn, *args, **kw):
+        try:
+            out = fn(*args, **kw)
+        except folders.FolderError as e:
+            session.rollback()
+            raise HTTPException(422, str(e))
+        session.commit()
+        return out
+
+    @app.get("/api/folders", dependencies=[STAFF])
+    def list_folders(kind: Literal["de", "chuyende"] = "de", mon: str | None = None, session: Session = S):
+        return folders.tree_json(session, kind, mon)
+
+    @app.post("/api/folders", status_code=201, dependencies=[STAFF])
+    def create_folder(body: FolderIn, session: Session = S):
+        f = folder_call(session, folders.create, session, body.kind, body.mon, body.name, body.parent_id)
+        return {"id": f.id, "name": f.name, "parent_id": f.parent_id}
+
+    @app.post("/api/folders/quick", dependencies=[STAFF])
+    def quick_folders(body: FolderQuickIn, session: Session = S):
+        made = folder_call(session, folders.quick, session, body.kind, body.mon)
+        return {"created": [f.name for f in made]}
+
+    @app.put("/api/folders/{folder_id}", dependencies=[STAFF])
+    def update_folder(folder_id: int, body: FolderUpdateIn, session: Session = S):
+        f = load_folder(session, folder_id)
+        parent = body.parent_id if "parent_id" in body.model_fields_set else False
+        folder_call(session, folders.update_folder, session, f, body.name, parent)
+        return {"id": f.id, "name": f.name, "parent_id": f.parent_id}
+
+    @app.delete("/api/folders/{folder_id}", dependencies=[STAFF])
+    def delete_folder(folder_id: int, session: Session = S):
+        return folder_call(session, folders.delete, session, load_folder(session, folder_id))
+
+    @app.put("/api/exams/{exam_id}/folder", dependencies=[STAFF])
+    def move_exam(exam_id: int, body: MoveIn, session: Session = S):
+        exam = load_exam(session, exam_id)
+        folder_call(session, folders.move_item, session, "de", exam, body.folder_id)
+        return {"id": exam.id, "folder_id": exam.folder_id}
 
     def load_exam(session: Session, exam_id: int) -> Exam:
         exam = session.get(Exam, exam_id)
@@ -1740,6 +1823,7 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
                "error": doc.error, "error_question": doc.error_question, "count": data.get("count", 0),
                "topics": [t["ten"] for t in data.get("topics", [])],
                "mon": subjects.of_paths([p.get("path") for p in (doc.config or {}).get("parts", [])]),
+               "folder_id": doc.folder_id,
                "finished_at": doc.finished_at.isoformat(timespec="seconds") if doc.finished_at else None}
         if full:
             out.update(config=doc.config, notes=data.get("notes", []), outline=[
@@ -1770,11 +1854,21 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
     @app.post("/api/topic-docs", status_code=201)
     def topic_doc_create(body: TopicDocIn, user: User = STAFF, session: Session = S):
         try:
+            folders.get(session, body.folder_id, "chuyende")
             doc = chuyende.create(session, body.model_dump(), user.username)
-        except chuyende.DocError as e:
+            if body.folder_id is not None:
+                folders.move_item(session, "chuyende", doc, body.folder_id)
+                session.commit()
+        except (chuyende.DocError, folders.FolderError) as e:
             session.rollback()
             raise HTTPException(422, str(e))
         return doc_json(doc, full=True)
+
+    @app.put("/api/topic-docs/{doc_id}/folder", dependencies=[STAFF])
+    def move_doc(doc_id: int, body: MoveIn, session: Session = S):
+        doc = load_doc(session, doc_id)
+        folder_call(session, folders.move_item, session, "chuyende", doc, body.folder_id)
+        return {"id": doc.id, "folder_id": doc.folder_id}
 
     @app.get("/api/topic-docs/{doc_id}", dependencies=[STAFF])
     def topic_doc_get(doc_id: int, session: Session = S):

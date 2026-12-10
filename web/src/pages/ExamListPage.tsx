@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, type ExamSummary } from "../api";
 import { useSubject } from "../subject";
+import FolderBoard from "../components/FolderBoard";
 
 export function buildSummary(b: ExamSummary["builds"]) {
   const total = b.pending + b.running + b.done + b.failed;
@@ -27,45 +28,39 @@ export default function ExamListPage() {
     <div className="exam-list">
       <div className="editor-head">
         <h2>Kho đề · {mon}</h2>
-        <span className="spacer" />
-        <Link to="/de/moi" className="button primary">
-          Ghép đề mới
-        </Link>
       </div>
       {error && <div className="alert error">{error}</div>}
-      {exams && exams.length === 0 && (
-        <div className="empty">
-          Chưa có đề {mon} nào. <Link to="/de/moi">Ghép đề đầu tiên</Link>.
-        </div>
-      )}
-      {exams && exams.length > 0 && (
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Đề</th>
-              <th>Ngày</th>
-              <th>Số câu</th>
-              <th>Mã đề</th>
-              <th>PDF</th>
-              <th>Tạo lúc</th>
-            </tr>
-          </thead>
-          <tbody>
-            {exams.map((e) => (
-              <tr key={e.id}>
-                <td>
-                  <Link to={`/de/${e.id}`}>{e.title}</Link>
-                  {e.published && <span className="badge approved">Mở cho học viên</span>}
-                </td>
-                <td>{e.date ?? ""}</td>
-                <td>{e.n_questions}</td>
-                <td>{e.n_variants}</td>
-                <td>{buildSummary(e.builds)}</td>
-                <td className="muted">{e.created_at.replace("T", " ")}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {exams && (
+        <FolderBoard
+          kind="de"
+          mon={mon}
+          noun="đề"
+          items={exams}
+          onMoved={(id, folder_id) => setExams((xs) => xs && xs.map((e) => (e.id === id ? { ...e, folder_id } : e)))}
+          actions={
+            <Link to="/de/moi" className="button primary">
+              Ghép đề mới
+            </Link>
+          }
+          emptyText={
+            <>
+              Chưa có đề {mon} nào. <Link to="/de/moi">Ghép đề đầu tiên</Link>.
+            </>
+          }
+          renderItem={(e) => (
+            <>
+              <Link to={`/de/${e.id}`} className="folder-item-title">
+                {e.title}
+              </Link>
+              {e.published && <span className="badge approved">Mở cho học viên</span>}
+              <div className="muted small">
+                {e.date ? `${e.date} · ` : ""}
+                {e.n_questions} câu · {e.n_variants} mã đề · tạo {e.created_at.replace("T", " ").slice(0, 16)}{" "}
+                {buildSummary(e.builds)}
+              </div>
+            </>
+          )}
+        />
       )}
     </div>
   );

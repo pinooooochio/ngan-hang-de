@@ -14,6 +14,7 @@ import {
   type TopicDocConfig,
 } from "../api";
 import SpaceOption from "../components/SpaceOption";
+import { FolderSelect } from "../components/FolderBoard";
 
 type Grade = { ten: string; slug: string; mon?: string; topics: TheoryTopicSummary[] };
 type Part = TopicDocConfig["parts"][number];
@@ -56,6 +57,7 @@ export default function TopicDocNewPage() {
   const [mixed, setMixed] = useState<LevelCounts>({ NB: 0, TH: 0, VD: 0, VDC: 0 });
   const [types, setTypes] = useState<QType[]>(["mcq", "tf", "short", "essay"]);
   const [chua, setChua] = useState<SpaceSize | null>(null);
+  const [folderId, setFolderId] = useState<number | null>(null);
   const [info, setInfo] = useState<Record<string, TopicDocAvailability>>({});
   const [adding, setAdding] = useState("");
   const [error, setError] = useState("");
@@ -121,7 +123,7 @@ export default function TopicDocNewPage() {
     setBusy(true);
     setError("");
     try {
-      const d = await api.createTopicDoc(cfg);
+      const d = await api.createTopicDoc({ ...cfg, folder_id: folderId });
       navigate(`/chuyen-de/${d.id}`);
     } catch (e) {
       setError((e as Error).message);
@@ -259,6 +261,11 @@ export default function TopicDocNewPage() {
           </div>
           <div className="toolbar">
             <SpaceOption value={chua} onChange={setChua} label="Thêm dòng kẻ chấm sau mỗi bài tập tự luyện để chữa bài" />
+          </div>
+          <div className="toolbar">
+            <label className="inline folder-pick">
+              Lưu vào thư mục <FolderSelect kind="chuyende" mon={mon} value={folderId} onChange={setFolderId} />
+            </label>
           </div>
           <div className="toolbar">
             <span className="muted small">
