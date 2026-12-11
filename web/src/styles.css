@@ -2248,9 +2248,44 @@ a.pill:hover {
   padding-left: 8px;
 }
 .etp-dang {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   padding: 1px 0 1px 46px;
   font-size: 13.5px;
+}
+.etp-dang > label {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.etp-have {
+  display: inline-flex;
+  gap: 3px;
+  flex: none;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.etp-have > span {
+  min-width: 40px;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #eef2f7;
+  color: #334155;
+  text-align: center;
+  white-space: nowrap;
+}
+.etp-have > span.zero {
+  color: #94a3b8;
+  background: #f5f7fa;
+}
+.etp-have > span.short {
+  background: #fde2e2;
+  color: #b42318;
+  font-weight: 600;
+}
+.etp-short {
+  margin-top: 8px;
+  color: #b42318;
 }
 .etp-opts {
   padding: 14px 18px;

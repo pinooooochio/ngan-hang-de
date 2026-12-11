@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { slugify, type CurriculumGrade, type Level } from "../api";
+import { api, slugify, type CurriculumGrade, type Level, type PickCount } from "../api";
 
 export type Counts = Record<Level | "ANY", number>;
 
@@ -11,6 +11,8 @@ export interface PickedTag {
 
 interface Props {
   grades: CurriculumGrade[];
+  /** Loại câu của phần đề (số câu có sẵn tính theo loại này). */
+  type: string;
   onAdd: (rows: PickedTag[]) => void;
   onClose: () => void;
 }
@@ -28,13 +30,52 @@ const fold = (s: string) =>
 
 /** Hộp chọn nhiều chủ đề / dạng bài cho một phần đề. Tick cả chủ đề thành một dòng (câu lấy từ dạng bất kỳ của
  *  chủ đề); tick riêng vài dạng thì mỗi dạng một dòng. Mỗi dòng nhận cùng số câu theo mức độ. */
-export default function ExamTopicPicker({ grades, onAdd, onClose }: Props) {
+const TYPE_NAMES: Record<string, string> = { mcq: "trắc nghiệm", tf: "đúng/sai", short: "trả lời ngắn", essay: "tự luận" };
+
+/** Dòng (chủ đề / dạng) có đủ câu cho số câu mỗi mức không. "Bất kỳ" lấy từ phần còn lại sau các mức. */
+function shortOf(have: PickCount | undefined, want: Counts): Level[] | "ANY" | null {
+  const h = have ?? { NB: 0, TH: 0, VD: 0, VDC: 0, all: 0 };
+  const lack = LEVEL_KEYS.filter((l) => want[l] > h[l]);
+  if (lack.length) return lack;
+  const need = LEVEL_KEYS.reduce((s, l) => s + want[l], 0) + want.ANY;
+  return need > h.all ? "ANY" : null;
+}
+
+/** Số câu có sẵn theo mức độ, ô thiếu (so với số câu mỗi dòng) tô đỏ. */
+function HaveChips({ have, want, show }: { have: PickCount | undefined; want: Counts; show: boolean }) {
+  const h = have ?? { NB: 0, TH: 0, VD: 0, VDC: 0, all: 0 };
+  const short = shortOf(have, want);
+  return (
+    <span className="etp-have" title="Số câu đã duyệt có sẵn theo mức độ (tính cả các dạng con)">
+      {LEVEL_KEYS.map((l) => (
+        <span key={l} className={show && Array.isArray(short) && short.includes(l) ? "short" : h[l] ? "" : "zero"}>
+          {l} {h[l]}
+        </span>
+      ))}
+      {want.ANY > 0 && <span className={show && short === "ANY" ? "short" : ""}>Σ {h.all}</span>}
+    </span>
+  );
+}
+
+export default function ExamTopicPicker({ grades, type, onAdd, onClose }: Props) {
   const [grade, setGrade] = useState(grades.find((g) => g.ten === "Lớp 12")?.ten ?? grades[0]?.ten ?? "");
   const [search, setSearch] = useState("");
   // đường dẫn đã tick: chủ đề (cả chủ đề) hoặc dạng
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [counts, setCounts] = useState<Counts>(DEFAULT);
+  const [have, setHave] = useState<Record<string, PickCount> | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    api
+      .pickCounts(type)
+      .then((r) => live && setHave(r))
+      .catch(() => live && setHave({}));
+    return () => {
+      live = false;
+    };
+  }, [type]);
 
   useEffect(() => {
     const esc = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -77,6 +118,7 @@ export default function ExamTopicPicker({ grades, onAdd, onClose }: Props) {
     });
 
   const perRow = LEVEL_KEYS.reduce((s, l) => s + counts[l], 0) + counts.ANY;
+  const shortRows = have ? [...picked].filter((p) => shortOf(have[p], counts)) : [];
   const add = () => onAdd([...picked].map((tag) => ({ tag, counts: { ...counts } })));
 
   let chapter: string | null = null;
@@ -108,7 +150,10 @@ export default function ExamTopicPicker({ grades, onAdd, onClose }: Props) {
               </select>
               <input placeholder="Tìm chủ đề, dạng…" value={search} onChange={(e) => setSearch(e.target.value)} autoFocus />
             </div>
-            <div className="muted small">Tick ô chủ đề: một dòng, câu lấy từ mọi dạng. Bấm ▸ rồi tick từng dạng: mỗi dạng một dòng.</div>
+            <div className="muted small">
+              Tick ô chủ đề: một dòng, câu lấy từ mọi dạng. Bấm ▸ rồi tick từng dạng: mỗi dạng một dòng. Số bên phải là câu{" "}
+              {TYPE_NAMES[type] ?? ""} đã duyệt có sẵn theo mức độ; chỗ đã tick mà không đủ sẽ tô đỏ.
+            </div>
             {topics.length === 0 && <p className="muted">Không có chủ đề nào khớp.</p>}
             {topics.map((t) => {
               const whole = picked.has(t.path);
@@ -152,21 +197,25 @@ export default function ExamTopicPicker({ grades, onAdd, onClose }: Props) {
                       {t.ten}
                     </label>
                     <span className="etp-count">
-                      {whole ? "cả chủ đề, 1 dòng" : nDang ? `${nDang}/${t.dang.length} dạng, ${nDang} dòng` : `${t.dang.length} dạng`}
+                      {whole ? "cả chủ đề" : nDang ? `${nDang}/${t.dang.length} dạng` : `${t.dang.length} dạng`}
                     </span>
+                    {have && <HaveChips have={have[t.path]} want={counts} show={whole} />}
                   </div>
                   {isOpen &&
                     t.dang
                       .filter((d) => !q || fold(t.ten).includes(q) || fold(d).includes(q))
                       .map((d) => (
-                        <label key={d} className="etp-dang">
-                          <input
-                            type="checkbox"
-                            checked={whole || picked.has(dangPath(t.path, d))}
-                            onChange={(e) => toggleDang(t.path, t.dang, d, e.target.checked)}
-                          />{" "}
-                          {d}
-                        </label>
+                        <div key={d} className="etp-dang">
+                          <label>
+                            <input
+                              type="checkbox"
+                              checked={whole || picked.has(dangPath(t.path, d))}
+                              onChange={(e) => toggleDang(t.path, t.dang, d, e.target.checked)}
+                            />{" "}
+                            {d}
+                          </label>
+                          {have && <HaveChips have={have[dangPath(t.path, d)]} want={counts} show={picked.has(dangPath(t.path, d))} />}
+                        </div>
                       ))}
                 </div>
               );
@@ -193,6 +242,11 @@ export default function ExamTopicPicker({ grades, onAdd, onClose }: Props) {
                 <>
                   Sẽ thêm <b>{picked.size} dòng</b>, mỗi dòng {perRow} câu, tổng <b>{picked.size * perRow} câu</b>. Dòng trùng thẻ đã có thì
                   cộng thêm.
+                  {shortRows.length > 0 && (
+                    <div className="etp-short">
+                      <b>{shortRows.length} dòng không đủ câu</b> (ô đỏ bên trái). Giảm số câu, chọn chủ đề khác hoặc sinh thêm câu trước.
+                    </div>
+                  )}
                 </>
               ) : (
                 "Chưa tick chủ đề hay dạng nào."

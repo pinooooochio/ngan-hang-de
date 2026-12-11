@@ -563,7 +563,7 @@ export default function ExamNewPage() {
         </section>
       ))}
 
-      {pickerFor !== null && <ExamTopicPicker grades={grades} onAdd={(rows) => addPicked(pickerFor, rows)} onClose={() => setPickerFor(null)} />}
+      {pickerFor !== null && <ExamTopicPicker grades={grades} type={sections[pickerFor]?.type ?? "mcq"} onAdd={(rows) => addPicked(pickerFor, rows)} onClose={() => setPickerFor(null)} />}
 
       <div className="submit-bar">
         <div>

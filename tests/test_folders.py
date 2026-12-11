@@ -124,3 +124,17 @@ def test_publish_many(client):
     assert c.get(f"/api/exams/{a}").json()["published"] is True
     c.post("/api/exams/publish-many", json={"ids": [a], "published": False})
     assert {e["id"]: e["published"] for e in c.get("/api/exams").json()} == {a: False, b: True}
+
+
+def test_pick_counts(client):
+    c = client
+    src = (EXAMPLES / "vecto-khong-gian.tex").read_text(encoding="utf-8")
+    c.post("/api/import/commit", json={"source": src, "status": "approved"})
+    r = c.get("/api/exams/pick-counts", params={"type": "mcq"})
+    assert r.status_code == 200, r.text
+    data = r.json()
+    topic = data["lop-12/vecto-trong-khong-gian"]
+    assert topic["all"] == sum(topic[l] for l in ("NB", "TH", "VD", "VDC")) > 0
+    avail = c.post("/api/exams/availability", json={"sections": [
+        {"name": "I", "type": "mcq", "pick": [{"tag": "lop-12/vecto-trong-khong-gian", "level": "TH", "count": 1}]}]}).json()
+    assert avail["sections"][0]["rows"][0] == topic["TH"]

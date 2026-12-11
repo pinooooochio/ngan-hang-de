@@ -505,6 +505,35 @@ def find_questions(
     return list(session.scalars(stmt.order_by(Question.code)))
 
 
+def level_counts(session: Session, type: QuestionType | None = None) -> dict[str, dict[str, int]]:
+    """Số câu đã duyệt theo mức độ cho MỌI nút thẻ (tính cả nút con), dạng {đường dẫn: {NB, TH, VD, VDC, all}}.
+    Câu gắn nhiều thẻ cùng nhánh chỉ tính một lần cho mỗi nút. Dùng để hiện số câu có sẵn khi chọn chủ đề ghép đề."""
+    stmt = (
+        select(Question.id, Question.level, TaxonomyNode.path)
+        .join(QuestionTag, QuestionTag.question_id == Question.id)
+        .join(TaxonomyNode, TaxonomyNode.id == QuestionTag.node_id)
+        .where(Question.status == Status.APPROVED)
+    )
+    if type:
+        stmt = stmt.where(Question.type == type)
+    seen: dict[str, set[int]] = {}
+    out: dict[str, dict[str, int]] = {}
+    for qid, level, path in session.execute(stmt):
+        parts = path.split("/")
+        for k in range(1, len(parts) + 1):
+            prefix = "/".join(parts[:k])
+            ids = seen.setdefault(prefix, set())
+            if qid in ids:
+                continue
+            ids.add(qid)
+            c = out.setdefault(prefix, {"NB": 0, "TH": 0, "VD": 0, "VDC": 0, "all": 0})
+            lv = level.value if hasattr(level, "value") else str(level)
+            if lv in c:
+                c[lv] += 1
+            c["all"] += 1
+    return out
+
+
 def tag_tree(session: Session, order: dict[str, int] | None = None) -> list[tuple[TaxonomyNode, int, int]]:
     """Trả về (nút, độ sâu, số câu thuộc nút và các nút con), duyệt theo thứ tự cây. Nút có trong
     `order` (đường dẫn -> thứ tự, ví dụ thứ tự khung chương trình) đứng trước, còn lại theo tên."""
