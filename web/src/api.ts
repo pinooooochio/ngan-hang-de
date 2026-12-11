@@ -136,6 +136,8 @@ export interface PickRow {
   tag?: string;
   level?: Level;
   count: number;
+  /** Lấy trọn số đoạn văn này (chủ đề đọc hiểu / điền từ), bỏ qua mức độ. */
+  passages?: number;
 }
 
 export interface SectionSpec {
@@ -336,7 +338,10 @@ export interface CurriculumTopic {
 }
 
 /** Số câu đã duyệt theo mức độ của một chủ đề / dạng (tính cả nút con). */
-export type PickCount = Record<Level | "all", number>;
+export type PickCount = Record<Level | "all" | "doan" | "le", number>;
+
+/** Chủ đề / dạng chỉ gồm câu đoạn văn: ghép đề lấy theo số đoạn, không theo mức độ. */
+export const isPassageNode = (c?: PickCount) => !!c && c.doan > 0 && c.le === 0;
 
 export interface CurriculumGrade {
   ten: string;

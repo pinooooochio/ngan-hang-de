@@ -151,6 +151,15 @@ def _units(session: Session, pool: list[Question], qtype: QuestionType, used: se
     return units
 
 
+def passage_units(session: Session, tag: str | None, qtype: QuestionType, used: set[int] | None = None,
+                  mon: str | None = None) -> list[list[Question]]:
+    """Các đoạn văn (trọn cụm câu đã duyệt cùng loại) có câu gắn thẻ `tag`, bỏ đoạn có câu đã dùng."""
+    used = used or set()
+    pool = [q for q in find_questions(session, tag=tag, type=qtype, approved_only=True, mon=mon) if q.passage_code]
+    units = _units(session, pool, qtype, set())
+    return [u for u in units if not any(q.id in used for q in u)]
+
+
 def select_questions(session: Session, spec: dict, rank: Callable[[Question], Any] | None = None) -> list[list[Question]]:
     """Chọn câu cho từng phần. Kết quả giống nhau cho mọi mã đề. Mặc định ưu tiên câu ít được dùng
     (ít có trong đề cũ và ít được làm) để học viên ít gặp lại câu cũ."""
@@ -180,6 +189,19 @@ def select_questions(session: Session, spec: dict, rank: Callable[[Question], An
                 if q.variant_group:
                     groups.add(q.variant_group)
         for cell in sec.get("pick", []):
+            if cell.get("passages"):
+                n = int(cell["passages"])
+                units = passage_units(session, cell.get("tag"), qtype, used, mon=None if cell.get("tag") else spec.get("mon"))
+                if len(units) < n:
+                    problems.append(f"Phần {si}: thẻ {cell.get('tag') or '(mọi)'} cần {n} đoạn văn, ngân hàng chỉ còn "
+                                    f"{len(units)} đoạn")
+                    continue
+                rng.shuffle(units)
+                units.sort(key=lambda u: min(rank(q) for q in u))
+                for u in units[:n]:
+                    chosen.extend(u)
+                    used.update(q.id for q in u)
+                continue
             level = Level(cell["level"]) if cell.get("level") else None
             count = int(cell.get("count", 1))
             pool = [

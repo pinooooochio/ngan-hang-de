@@ -199,6 +199,8 @@ class PickIn(BaseModel):
     tag: str | None = None
     level: Level | None = None
     count: int = Field(1, ge=1, le=200)
+    # chủ đề đọc hiểu / điền từ: lấy `passages` đoạn văn trọn cụm (bỏ qua mức độ và count)
+    passages: int | None = Field(None, ge=1, le=20)
 
 
 class SectionIn(BaseModel):
@@ -276,7 +278,7 @@ def template_json(t: ExamTemplate) -> dict:
         "name": t.name,
         "description": t.description,
         "updated_at": t.updated_at.isoformat(timespec="seconds"),
-        "n_questions": sum(p.get("count", 0) for sec in sections for p in sec.get("pick", [])),
+        "n_questions": sum(p.get("count", 0) for sec in sections for p in sec.get("pick", []) if not p.get("passages")),
         **t.config,
     }
 
@@ -1351,11 +1353,18 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         usage = generator.usage_counts(session)
         out = []
         for sec in body.sections:
-            pools = [bank.find_questions(session, tag=p.tag, level=p.level, type=sec.type, approved_only=True,
-                                         mon=None if p.tag else body.mon)
-                     for p in sec.pick]
-            rows = [len(pool) for pool in pools]
-            unused = [sum(1 for q in pool if not usage.get(q.code)) for pool in pools]
+            rows, unused = [], []
+            for p in sec.pick:
+                if p.passages:
+                    # dòng lấy đoạn văn: đếm số đoạn còn dùng được
+                    units = generator.passage_units(session, p.tag, sec.type, mon=None if p.tag else body.mon)
+                    rows.append(len(units))
+                    unused.append(sum(1 for u in units if not any(usage.get(q.code) for q in u)))
+                    continue
+                pool = bank.find_questions(session, tag=p.tag, level=p.level, type=sec.type, approved_only=True,
+                                           mon=None if p.tag else body.mon)
+                rows.append(len(pool))
+                unused.append(sum(1 for q in pool if not usage.get(q.code)))
             problems = []
             for code in sec.ids:
                 q = bank.get_question(session, code)
