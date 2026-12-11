@@ -93,3 +93,20 @@ def test_student_sees_folder_path(client):
     s.post("/api/auth/login", json={"username": "hoc-vien", "password": "matkhau-hoc-vien"})
     assert [x["folder"] for x in s.get("/api/exams").json()] == [["Thi thử"]]
     assert s.get("/api/folders").status_code == 403
+
+
+def test_move_many(client):
+    c = client
+    src = (EXAMPLES / "vecto-khong-gian.tex").read_text(encoding="utf-8")
+    c.post("/api/import/commit", json={"source": src, "status": "approved"})
+    f = c.post("/api/folders", json={"kind": "de", "mon": "Toán", "name": "Đợt 1"}).json()
+    en = c.post("/api/folders", json={"kind": "de", "mon": "Tiếng Anh", "name": "IELTS"}).json()
+    ids = [make_exam(c, f"Đề {i}")["id"] for i in range(3)]
+    r = c.put("/api/folders/items", json={"kind": "de", "ids": ids[:2], "folder_id": f["id"]})
+    assert r.status_code == 200 and r.json()["moved"] == 2
+    got = {e["id"]: e["folder_id"] for e in c.get("/api/exams").json()}
+    assert got == {ids[0]: f["id"], ids[1]: f["id"], ids[2]: None}
+    assert c.put("/api/folders/items", json={"kind": "de", "ids": ids, "folder_id": en["id"]}).status_code == 422
+    assert c.put("/api/folders/items", json={"kind": "de", "ids": [999], "folder_id": None}).status_code == 422
+    assert {e["id"]: e["folder_id"] for e in c.get("/api/exams").json()} == got  # lỗi thì không chuyển mục nào
+    assert c.put("/api/folders/items", json={"kind": "de", "ids": ids, "folder_id": None}).json()["moved"] == 3

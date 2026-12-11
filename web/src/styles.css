@@ -2334,7 +2334,129 @@ a.pill:hover {
 }
 .folder-rail {
   position: sticky;
-  top: 12px;
+  top: var(--folder-top, 12px);
+  max-height: calc(100vh - var(--folder-top, 12px) - 12px);
+  display: flex;
+  flex-direction: column;
+}
+.folder-rail .folder-tree {
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+.folder-head.sticky {
+  position: sticky;
+  top: calc(var(--folder-top, 8px) - 8px);
+  z-index: 3;
+  background: #fff;
+  border-radius: 10px 10px 0 0;
+}
+.folder-check {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+}
+.folder-item.picked {
+  background: #eef4ff;
+  border-color: #c7d8f7;
+}
+.folder-item-acts .folder-quick {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #1d5fd1;
+  opacity: 0;
+}
+.folder-item:hover .folder-quick,
+.folder-item:focus-within .folder-quick,
+.folder-item.picked .folder-quick {
+  opacity: 1;
+}
+.folder-more {
+  padding: 4px 12px 12px;
+  text-align: center;
+}
+.folder-bulk {
+  position: sticky;
+  bottom: 12px;
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px;
+  padding: 10px 12px;
+  background: #16202c;
+  color: #fff;
+  border-radius: 10px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+}
+.folder-bulk .link {
+  color: #cfe0ff;
+}
+.folder-picker {
+  position: relative;
+}
+.folder-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 20;
+  width: 280px;
+  background: #fff;
+  color: #16202c;
+  border: 1px solid #dfe4ea;
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  padding: 6px;
+}
+.folder-pop.up {
+  top: auto;
+  bottom: calc(100% + 4px);
+  left: 0;
+  right: auto;
+}
+.folder-pop input {
+  width: 100%;
+  margin-bottom: 4px;
+}
+.folder-pop-list {
+  max-height: 280px;
+  overflow-y: auto;
+}
+.folder-pop-list button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 6px 8px;
+  border-radius: 6px;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.folder-pop-list button.hi {
+  background: #e8f0fe;
+}
+.folder-pop-list button.rm {
+  color: #c62828;
+}
+.folder-ghost {
+  position: fixed;
+  top: -100px;
+  left: -100px;
+  padding: 6px 12px;
+  background: #1d5fd1;
+  color: #fff;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.folder-toast.raised {
+  bottom: 84px;
 }
 .folder-head {
   display: flex;
@@ -2526,6 +2648,13 @@ a.pill:hover {
   .folder-rail {
     order: -1;
     position: static;
+    max-height: none;
+  }
+  .folder-rail .folder-tree {
+    max-height: 40vh;
+  }
+  .folder-item-acts .folder-quick {
+    opacity: 1;
   }
   .folder-item {
     grid-template-columns: 18px minmax(0, 1fr);
