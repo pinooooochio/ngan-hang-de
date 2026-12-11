@@ -110,3 +110,17 @@ def test_move_many(client):
     assert c.put("/api/folders/items", json={"kind": "de", "ids": [999], "folder_id": None}).status_code == 422
     assert {e["id"]: e["folder_id"] for e in c.get("/api/exams").json()} == got  # lỗi thì không chuyển mục nào
     assert c.put("/api/folders/items", json={"kind": "de", "ids": ids, "folder_id": None}).json()["moved"] == 3
+
+
+def test_publish_many(client):
+    c = client
+    src = (EXAMPLES / "vecto-khong-gian.tex").read_text(encoding="utf-8")
+    c.post("/api/import/commit", json={"source": src, "status": "approved"})
+    a, b = make_exam(c, "A")["id"], make_exam(c, "B")["id"]
+    r = c.post("/api/exams/publish-many", json={"ids": [a, b], "published": True})
+    assert r.status_code == 200, r.text
+    assert all(e["published"] for e in c.get("/api/exams").json())
+    assert c.post("/api/exams/publish-many", json={"ids": [a, 999999], "published": False}).status_code == 404
+    assert c.get(f"/api/exams/{a}").json()["published"] is True
+    c.post("/api/exams/publish-many", json={"ids": [a], "published": False})
+    assert {e["id"]: e["published"] for e in c.get("/api/exams").json()} == {a: False, b: True}
