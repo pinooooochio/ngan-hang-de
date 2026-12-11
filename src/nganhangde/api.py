@@ -1339,6 +1339,11 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
 
     # ---------- Đề thi ----------
 
+    @app.get("/api/exams/pick-counts", dependencies=[STAFF])
+    def pick_counts(type: QuestionType | None = None, session: Session = S):
+        """Số câu đã duyệt theo mức độ cho mọi chủ đề / dạng (hộp "Chọn nhiều chủ đề / dạng" ở ghép đề)."""
+        return bank.level_counts(session, type)
+
     @app.post("/api/exams/availability", dependencies=[STAFF])
     def availability(body: AvailabilityIn, session: Session = S):
         """Số câu đã duyệt hiện có cho từng dòng ma trận (kèm số câu chưa từng dùng trong đề hay lượt

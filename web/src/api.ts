@@ -335,6 +335,9 @@ export interface CurriculumTopic {
   ghi_chu: string;
 }
 
+/** Số câu đã duyệt theo mức độ của một chủ đề / dạng (tính cả nút con). */
+export type PickCount = Record<Level | "all", number>;
+
 export interface CurriculumGrade {
   ten: string;
   slug: string;
@@ -937,6 +940,7 @@ export const api = {
   setExamSpace: (id: number, size: SpaceSize | null) => request<ExamDetail>("PUT", `/api/exams/${id}/chua`, { size }),
   setExamVary: (id: number, vary: boolean) => request<ExamSummary>("PUT", `/api/exams/${id}/vary`, { vary }),
   publishExam: (id: number, published: boolean) => request<ExamSummary>("PUT", `/api/exams/${id}/published`, { published }),
+  pickCounts: (type: string) => request<Record<string, PickCount>>("GET", `/api/exams/pick-counts?type=${encodeURIComponent(type)}`),
   publishExams: (ids: number[], published: boolean) =>
     request<{ ids: number[]; published: boolean }>("POST", "/api/exams/publish-many", { ids, published }),
   requestAnswers: (id: number) => request<ExamSummary>("POST", `/api/exams/${id}/answer-request`),
