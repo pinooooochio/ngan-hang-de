@@ -47,6 +47,29 @@ export default function ExamListPage() {
               Chưa có đề {mon} nào. <Link to="/de/moi">Ghép đề đầu tiên</Link>.
             </>
           }
+          bulkActions={(picked) => {
+            const nOpen = picked.filter((e) => e.published).length;
+            const setPub = (published: boolean) => {
+              const ids = picked.filter((e) => e.published !== published).map((e) => e.id);
+              setError("");
+              api
+                .publishExams(ids, published)
+                .then(() => setExams((xs) => xs && xs.map((e) => (ids.includes(e.id) ? { ...e, published } : e))))
+                .catch((err) => setError(String(err.message || err)));
+            };
+            return (
+              <>
+                {nOpen < picked.length && (
+                  <button className="primary" onClick={() => setPub(true)}>
+                    Mở cho học viên{nOpen > 0 ? ` (${picked.length - nOpen})` : ""}
+                  </button>
+                )}
+                {nOpen > 0 && (
+                  <button onClick={() => setPub(false)}>Đóng với học viên{nOpen < picked.length ? ` (${nOpen})` : ""}</button>
+                )}
+              </>
+            );
+          }}
           renderItem={(e) => (
             <>
               <Link to={`/de/${e.id}`} className="folder-item-title">

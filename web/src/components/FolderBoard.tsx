@@ -62,13 +62,15 @@ interface Props<T extends FolderItem> {
   /** Chữ khi môn chưa có mục nào. */
   emptyText: ReactNode;
   noun: string;
+  /** Nút thêm ở thanh "Đã chọn N" (ví dụ mở / đóng đề cho học viên). */
+  bulkActions?: (selected: T[]) => ReactNode;
 }
 
 /** Danh sách có thư mục: bên trái các mục (gần đây / tất cả / chưa phân loại / trong thư mục), bên phải cây thư mục
  * tự tạo nhiều cấp, dính dưới thanh menu khi cuộn. Kéo mục (hoặc cả nhóm đã tick) thả lên thư mục để chuyển vào,
  * kéo ra ô đỏ hoặc bấm nút để bỏ khỏi thư mục; kéo thư mục lên thư mục khác để lồng vào. Ô "Chuyển vào…" có lọc tên
  * và chuyển nhanh vào thư mục vừa dùng. */
-export default function FolderBoard<T extends FolderItem>({ kind, mon, items, renderItem, onMoved, actions, emptyText, noun }: Props<T>) {
+export default function FolderBoard<T extends FolderItem>({ kind, mon, items, renderItem, onMoved, actions, emptyText, noun, bulkActions }: Props<T>) {
   const [folders, setFolders] = useState<FolderRow[]>([]);
   const [view, setView] = useState<View>("recent");
   const [q, setQ] = useState("");
@@ -470,6 +472,7 @@ export default function FolderBoard<T extends FolderItem>({ kind, mon, items, re
             )}
             <FolderPicker folders={folders} current={null} last={lastFolder} pathText={pathText} onPick={(f) => moveItems(selIds, f)} label={`Chuyển ${sel.size} ${noun} vào…`} up />
             {items.some((x) => sel.has(x.id) && x.folder_id) && <button onClick={() => moveItems(selIds, null)}>Bỏ khỏi thư mục</button>}
+            {bulkActions?.(items.filter((x) => sel.has(x.id)))}
             <span className="spacer" />
             <button className="link" onClick={() => setSel(new Set())}>
               Bỏ chọn

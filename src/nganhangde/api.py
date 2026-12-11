@@ -514,6 +514,11 @@ class PublishIn(BaseModel):
     published: bool
 
 
+class PublishManyIn(BaseModel):
+    ids: list[int] = Field(..., min_length=1, max_length=1000)
+    published: bool
+
+
 class GroupLabelIn(BaseModel):
     label: str = Field("", max_length=300)
 
@@ -1509,6 +1514,19 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         if not exam.published:
             raise HTTPException(404, f"không có đề #{exam_id}")
         return student_exam_json(session, user, exam)
+
+    @app.post("/api/exams/publish-many", dependencies=[STAFF])
+    def publish_many(body: PublishManyIn, session: Session = S):
+        """Mở / đóng nhiều đề cho học viên một lượt. Mã đề không tồn tại thì báo lỗi, không đổi gì."""
+        ids = list(dict.fromkeys(body.ids))
+        exams = session.scalars(select(Exam).where(Exam.id.in_(ids))).all()
+        missing = set(ids) - {e.id for e in exams}
+        if missing:
+            raise HTTPException(404, f"không có đề #{min(missing)}")
+        for e in exams:
+            e.published = body.published
+        session.commit()
+        return {"ids": ids, "published": body.published}
 
     @app.put("/api/exams/{exam_id}/published", dependencies=[STAFF])
     def publish_exam(exam_id: int, body: PublishIn, session: Session = S):
