@@ -15,6 +15,8 @@ import {
   type SpaceSize,
   type TagNode,
   type CurriculumGrade,
+  type PickCount,
+  isPassageNode,
 } from "../api";
 import { TagSelect } from "../components/TagTree";
 import ExamTopicPicker, { type Counts, type PickedTag } from "../components/ExamTopicPicker";
@@ -37,19 +39,25 @@ const ROMAN = ["I", "II", "III", "IV", "V", "VI"];
 interface MRow {
   tag?: string;
   counts: Counts;
+  /** Dòng đoạn văn: số đoạn lấy trọn cụm (khi đó bỏ qua counts). */
+  doan?: number;
 }
 type Section = Omit<SectionSpec, "pick"> & { rows: MRow[] };
 
 const CELLS: (Level | "ANY")[] = ["NB", "TH", "VD", "VDC", "ANY"];
 const CELL_LABEL: Record<Level | "ANY", string> = { NB: "NB", TH: "TH", VD: "VD", VDC: "VDC", ANY: "Bất kỳ" };
 const zero = (): Counts => ({ NB: 0, TH: 0, VD: 0, VDC: 0, ANY: 0 });
-const rowTotal = (r: MRow) => CELLS.reduce((n, l) => n + (r.counts[l] || 0), 0);
+const rowTotal = (r: MRow) => (r.doan ? 0 : CELLS.reduce((n, l) => n + (r.counts[l] || 0), 0));
 
 /** Dòng ma trận dạng cũ (thẻ × mức độ × số câu) -> mỗi thẻ một dòng, gộp các mức. */
 function toRows(pick: PickRow[]): MRow[] {
   const out: MRow[] = [];
   for (const p of pick) {
-    let r = out.find((x) => (x.tag ?? "") === (p.tag ?? ""));
+    if (p.passages) {
+      out.push({ tag: p.tag, counts: zero(), doan: p.passages });
+      continue;
+    }
+    let r = out.find((x) => !x.doan && (x.tag ?? "") === (p.tag ?? ""));
     if (!r) out.push((r = { tag: p.tag, counts: zero() }));
     r.counts[p.level ?? "ANY"] += p.count;
   }
@@ -59,6 +67,7 @@ function toRows(pick: PickRow[]): MRow[] {
 /** Ngược lại: gửi cho máy chủ (và lưu khung) theo dạng thẻ × mức độ × số câu, bỏ ô 0. */
 const toPick = (rows: MRow[]): PickRow[] =>
   rows.flatMap((r) =>
+    r.doan ? [{ ...(r.tag ? { tag: r.tag } : {}), passages: r.doan, count: 1 }] :
     CELLS.filter((l) => r.counts[l] > 0).map((l) => ({ ...(r.tag ? { tag: r.tag } : {}), ...(l !== "ANY" ? { level: l } : {}), count: r.counts[l] })),
   );
 
@@ -66,6 +75,9 @@ const toSpec = (s: Section): SectionSpec => {
   const { rows, ...rest } = s;
   return { ...rest, pick: toPick(rows) };
 };
+
+/** "12 câu", "2 đoạn văn" hoặc "12 câu + 2 đoạn văn". */
+const countText = (n: number, doan: number) => (doan ? `${n ? `${n} câu + ` : ""}${doan} đoạn văn` : `${n} câu`);
 
 const anyRow = (n: number): MRow[] => [{ counts: { ...zero(), ANY: n } }];
 
@@ -262,7 +274,13 @@ export default function ExamNewPage() {
         .availability(
           sections.map((s) => ({
             ...toSpec(s),
-            pick: s.rows.flatMap((r) => CELLS.map((l) => ({ ...(r.tag ? { tag: r.tag } : {}), ...(l !== "ANY" ? { level: l } : {}), count: 1 }))),
+            pick: s.rows.flatMap((r) =>
+              CELLS.map((l) => ({
+                ...(r.tag ? { tag: r.tag } : {}),
+                ...(r.doan ? { passages: 1 } : l !== "ANY" ? { level: l } : {}),
+                count: 1,
+              })),
+            ),
           })),
           mon,
         )
@@ -271,6 +289,21 @@ export default function ExamNewPage() {
     }, 300);
     return () => clearTimeout(t);
   }, [sections, mon]);
+
+  // Số câu / đoạn văn có sẵn theo thẻ, cho từng loại câu: biết thẻ nào chỉ có đoạn văn
+  const [pcs, setPcs] = useState<Record<string, Record<string, PickCount>>>({});
+  const typesKey = [...new Set(sections.map((s) => s.type))].sort().join(",");
+  useEffect(() => {
+    for (const t of typesKey.split(",")) {
+      if (!t || pcs[t]) continue;
+      api
+        .pickCounts(t)
+        .then((r) => setPcs((m) => ({ ...m, [t]: r })))
+        .catch(() => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typesKey]);
+  const passageTag = (type: string, tag?: string) => !!tag && isPassageNode(pcs[type]?.[tag]);
 
   const updateSection = (i: number, patch: Partial<Section>) =>
     setSections(sections.map((s, k) => (k === i ? { ...s, ...patch } : s)));
@@ -281,12 +314,18 @@ export default function ExamNewPage() {
   const addPicked = (i: number, add: PickedTag[]) => {
     const rows = sections[i].rows.map((r) => ({ ...r, counts: { ...r.counts } }));
     for (const a of add) {
-      const r = rows.find((x) => (x.tag ?? "") === a.tag);
+      if (a.doan) {
+        const d = rows.find((x) => x.doan && x.tag === a.tag);
+        if (d) d.doan = (d.doan ?? 0) + a.doan;
+        else rows.push({ tag: a.tag, counts: zero(), doan: a.doan });
+        continue;
+      }
+      const r = rows.find((x) => !x.doan && (x.tag ?? "") === a.tag);
       if (r) for (const l of CELLS) r.counts[l] += a.counts[l];
       else rows.push({ tag: a.tag, counts: { ...a.counts } });
     }
     // bỏ dòng giữ chỗ "Mọi thẻ, mức bất kỳ" (như cấu trúc THPT 2025 điền sẵn): đã chọn chủ đề cụ thể thì thay nó
-    updateSection(i, { rows: rows.filter((r) => r.tag || CELLS.some((l) => l !== "ANY" && r.counts[l] > 0)) });
+    updateSection(i, { rows: rows.filter((r) => r.tag || r.doan || CELLS.some((l) => l !== "ANY" && r.counts[l] > 0)) });
     setPickerFor(null);
   };
 
@@ -298,9 +337,17 @@ export default function ExamNewPage() {
   const tagName = (path?: string) => (path ? tags.find((t) => t.path === path)?.names.join(" › ") ?? path : "Mọi thẻ");
   const totalOf = (s: Section) => s.ids.length + s.rows.reduce((n, r) => n + rowTotal(r), 0);
   const total = sections.reduce((n, s) => n + totalOf(s), 0);
+  const doanOf = (s: Section) => s.rows.reduce((n, r) => n + (r.doan ?? 0), 0);
+  const totalDoan = sections.reduce((n, s) => n + doanOf(s), 0);
   const haveOf = (i: number, k: number, l: Level | "ANY") => avail[i]?.rows[k * CELLS.length + CELLS.indexOf(l)];
   const shortages = sections.flatMap((s, i) =>
     s.rows.flatMap((r, k) =>
+      r.doan ? (() => {
+        const have = haveOf(i, k, "NB");
+        return have !== undefined && have < r.doan
+          ? [`${s.name || `Phần ${i + 1}`}: ${tagName(r.tag)} cần ${r.doan} đoạn văn, chỉ có ${have}`]
+          : [];
+      })() :
       CELLS.flatMap((l) => {
         const have = haveOf(i, k, l);
         const want = r.counts[l];
@@ -465,7 +512,9 @@ export default function ExamNewPage() {
                 onChange={(e) => updateSection(i, { points: e.target.value === "" ? undefined : Number(e.target.value) })}
               />
             </label>
-            <span className="muted">{totalOf(s)} câu</span>
+            <span className="muted">
+              {countText(totalOf(s), doanOf(s))}
+            </span>
             <button className="link danger" onClick={() => setSections(sections.filter((_, k) => k !== i))}>
               Xoá phần
             </button>
@@ -489,9 +538,32 @@ export default function ExamNewPage() {
                 {s.rows.map((r, k) => (
                   <tr key={k}>
                     <td>
-                      <TagSelect tags={tags} value={r.tag ?? ""} placeholder="Mọi thẻ" onChange={(p) => updateRow(i, k, { tag: p || undefined })} />
+                      <TagSelect
+                        tags={tags}
+                        value={r.tag ?? ""}
+                        placeholder="Mọi thẻ"
+                        onChange={(p) => updateRow(i, k, { tag: p || undefined, doan: passageTag(s.type, p) ? r.doan ?? 1 : undefined })}
+                      />
                     </td>
-                    {CELLS.map((l) => {
+                    {r.doan ? (
+                      <td colSpan={CELLS.length} className="doan-cell">
+                        <label className="inline">
+                          Số đoạn văn
+                          <input
+                            type="number"
+                            min={1}
+                            max={20}
+                            className="count"
+                            value={r.doan}
+                            onChange={(e) => updateRow(i, k, { doan: Math.max(1, Math.min(20, Number(e.target.value) || 1)) })}
+                          />
+                        </label>
+                        <span className={`have ${(haveOf(i, k, "NB") ?? 99) < r.doan ? "short" : ""}`}>
+                          {haveOf(i, k, "NB") === undefined ? "…" : `có ${haveOf(i, k, "NB")} đoạn`}
+                        </span>
+                        <span className="muted small">lấy trọn cả đoạn (mọi câu của đoạn, không chia theo mức độ)</span>
+                      </td>
+                    ) : CELLS.map((l) => {
                       const have = haveOf(i, k, l);
                       const want = r.counts[l];
                       const unused = avail[i]?.unused?.[k * CELLS.length + CELLS.indexOf(l)];
@@ -515,7 +587,7 @@ export default function ExamNewPage() {
                       );
                     })}
                     <td className="num">
-                      <b>{rowTotal(r)}</b>
+                      <b>{r.doan ? `${r.doan} đoạn` : rowTotal(r)}</b>
                     </td>
                     <td>
                       <button className="link" onClick={() => updateSection(i, { rows: s.rows.filter((_, x) => x !== k) })}>
@@ -567,7 +639,10 @@ export default function ExamNewPage() {
 
       <div className="submit-bar">
         <div>
-          <b>Tổng {total} câu</b>, {variants} mã đề.
+          <b>
+            Tổng {countText(total, totalDoan)}
+          </b>
+          , {variants} mã đề.
           {problems.length > 0 && (
             <div className="submit-problems">
               {problems.map((p) => (
@@ -579,7 +654,7 @@ export default function ExamNewPage() {
           )}
           {error && <div className="alert error">{error}</div>}
         </div>
-        <button className="primary" disabled={busy || !title.trim() || total === 0 || problems.length > 0} onClick={submit}>
+        <button className="primary" disabled={busy || !title.trim() || total + totalDoan === 0 || problems.length > 0} onClick={submit}>
           {busy ? "Đang tạo…" : "Tạo đề"}
         </button>
       </div>

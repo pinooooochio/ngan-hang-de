@@ -506,10 +506,11 @@ def find_questions(
 
 
 def level_counts(session: Session, type: QuestionType | None = None) -> dict[str, dict[str, int]]:
-    """Số câu đã duyệt theo mức độ cho MỌI nút thẻ (tính cả nút con), dạng {đường dẫn: {NB, TH, VD, VDC, all}}.
+    """Số câu đã duyệt theo mức độ cho MỌI nút thẻ (tính cả nút con), dạng {đường dẫn: {NB, TH, VD, VDC, all, doan,
+    le}}: `doan` là số đoạn văn, `le` số câu không thuộc đoạn văn.
     Câu gắn nhiều thẻ cùng nhánh chỉ tính một lần cho mỗi nút. Dùng để hiện số câu có sẵn khi chọn chủ đề ghép đề."""
     stmt = (
-        select(Question.id, Question.level, TaxonomyNode.path)
+        select(Question.id, Question.level, TaxonomyNode.path, Question.passage_code)
         .join(QuestionTag, QuestionTag.question_id == Question.id)
         .join(TaxonomyNode, TaxonomyNode.id == QuestionTag.node_id)
         .where(Question.status == Status.APPROVED)
@@ -517,8 +518,9 @@ def level_counts(session: Session, type: QuestionType | None = None) -> dict[str
     if type:
         stmt = stmt.where(Question.type == type)
     seen: dict[str, set[int]] = {}
+    seen_doan: dict[str, set[str]] = {}
     out: dict[str, dict[str, int]] = {}
-    for qid, level, path in session.execute(stmt):
+    for qid, level, path, pcode in session.execute(stmt):
         parts = path.split("/")
         for k in range(1, len(parts) + 1):
             prefix = "/".join(parts[:k])
@@ -526,7 +528,14 @@ def level_counts(session: Session, type: QuestionType | None = None) -> dict[str
             if qid in ids:
                 continue
             ids.add(qid)
-            c = out.setdefault(prefix, {"NB": 0, "TH": 0, "VD": 0, "VDC": 0, "all": 0})
+            c = out.setdefault(prefix, {"NB": 0, "TH": 0, "VD": 0, "VDC": 0, "all": 0, "doan": 0, "le": 0})
+            if pcode:
+                d = seen_doan.setdefault(prefix, set())
+                if pcode not in d:
+                    d.add(pcode)
+                    c["doan"] += 1
+            else:
+                c["le"] += 1
             lv = level.value if hasattr(level, "value") else str(level)
             if lv in c:
                 c[lv] += 1

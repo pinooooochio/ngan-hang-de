@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { api, slugify, type CurriculumGrade, type Level, type PickCount } from "../api";
+import { api, isPassageNode, slugify, type CurriculumGrade, type Level, type PickCount } from "../api";
 
 export type Counts = Record<Level | "ANY", number>;
 
@@ -7,6 +7,8 @@ export interface PickedTag {
   /** Đường dẫn thẻ (chủ đề hoặc dạng). */
   tag: string;
   counts: Counts;
+  /** Chủ đề / dạng chỉ có đoạn văn: thêm dòng lấy số đoạn này (trọn cụm). */
+  doan?: number;
 }
 
 interface Props {
@@ -33,8 +35,9 @@ const fold = (s: string) =>
 const TYPE_NAMES: Record<string, string> = { mcq: "trắc nghiệm", tf: "đúng/sai", short: "trả lời ngắn", essay: "tự luận" };
 
 /** Dòng (chủ đề / dạng) có đủ câu cho số câu mỗi mức không. "Bất kỳ" lấy từ phần còn lại sau các mức. */
-function shortOf(have: PickCount | undefined, want: Counts): Level[] | "ANY" | null {
-  const h = have ?? { NB: 0, TH: 0, VD: 0, VDC: 0, all: 0 };
+function shortOf(have: PickCount | undefined, want: Counts, doan = false): Level[] | "ANY" | "DOAN" | null {
+  if (doan || isPassageNode(have)) return have?.doan ? null : "DOAN"; // đoạn văn: lấy 1 đoạn, cần ít nhất 1
+  const h = have ?? { NB: 0, TH: 0, VD: 0, VDC: 0, all: 0, doan: 0, le: 0 };
   const lack = LEVEL_KEYS.filter((l) => want[l] > h[l]);
   if (lack.length) return lack;
   const need = LEVEL_KEYS.reduce((s, l) => s + want[l], 0) + want.ANY;
@@ -42,9 +45,17 @@ function shortOf(have: PickCount | undefined, want: Counts): Level[] | "ANY" | n
 }
 
 /** Số câu có sẵn theo mức độ, ô thiếu (so với số câu mỗi dòng) tô đỏ. */
-function HaveChips({ have, want, show }: { have: PickCount | undefined; want: Counts; show: boolean }) {
-  const h = have ?? { NB: 0, TH: 0, VD: 0, VDC: 0, all: 0 };
+function HaveChips({ have, want, show, doan }: { have: PickCount | undefined; want: Counts; show: boolean; doan?: boolean }) {
+  const h = have ?? { NB: 0, TH: 0, VD: 0, VDC: 0, all: 0, doan: 0, le: 0 };
   const short = shortOf(have, want);
+  if (doan || isPassageNode(have))
+    return (
+      <span className="etp-have" title="Chủ đề đoạn văn: ghép đề lấy trọn cả đoạn, không chia theo mức độ">
+        <span className={show && !h.doan ? "short" : h.doan ? "doan" : "zero"}>
+          {h.doan} đoạn · {h.all} câu
+        </span>
+      </span>
+    );
   return (
     <span className="etp-have" title="Số câu đã duyệt có sẵn theo mức độ (tính cả các dạng con)">
       {LEVEL_KEYS.map((l) => (
@@ -118,8 +129,22 @@ export default function ExamTopicPicker({ grades, type, onAdd, onClose }: Props)
     });
 
   const perRow = LEVEL_KEYS.reduce((s, l) => s + counts[l], 0) + counts.ANY;
-  const shortRows = have ? [...picked].filter((p) => shortOf(have[p], counts)) : [];
-  const add = () => onAdd([...picked].map((tag) => ({ tag, counts: { ...counts } })));
+  // chủ đề chỉ có đoạn văn: chủ đề và mọi dạng con của nó (kể cả dạng chưa có câu) lấy theo đoạn
+  const doanPaths = useMemo(() => {
+    const out = new Set<string>();
+    if (!have) return out;
+    for (const gr of grades)
+      for (const t of gr.chu_de)
+        if (isPassageNode(have[t.path])) {
+          out.add(t.path);
+          for (const d of t.dang) out.add(`${t.path}/${slugify(d)}`);
+        }
+    for (const [p, c] of Object.entries(have)) if (isPassageNode(c)) out.add(p);
+    return out;
+  }, [have, grades]);
+  const shortRows = have ? [...picked].filter((p) => shortOf(have[p], counts, doanPaths.has(p))) : [];
+  const add = () => onAdd([...picked].map((tag) => (doanPaths.has(tag) ? { tag, counts: { ...counts }, doan: 1 } : { tag, counts: { ...counts } })));
+  const nDoanRows = [...picked].filter((p) => doanPaths.has(p)).length;
 
   let chapter: string | null = null;
   return (
@@ -152,7 +177,8 @@ export default function ExamTopicPicker({ grades, type, onAdd, onClose }: Props)
             </div>
             <div className="muted small">
               Tick ô chủ đề: một dòng, câu lấy từ mọi dạng. Bấm ▸ rồi tick từng dạng: mỗi dạng một dòng. Số bên phải là câu{" "}
-              {TYPE_NAMES[type] ?? ""} đã duyệt có sẵn theo mức độ; chỗ đã tick mà không đủ sẽ tô đỏ.
+              {TYPE_NAMES[type] ?? ""} đã duyệt có sẵn theo mức độ; chỗ đã tick mà không đủ sẽ tô đỏ. Chủ đề đoạn văn (đọc hiểu, điền từ) lấy
+              theo số đoạn, mỗi dòng một đoạn trọn vẹn.
             </div>
             {topics.length === 0 && <p className="muted">Không có chủ đề nào khớp.</p>}
             {topics.map((t) => {
@@ -199,7 +225,7 @@ export default function ExamTopicPicker({ grades, type, onAdd, onClose }: Props)
                     <span className="etp-count">
                       {whole ? "cả chủ đề" : nDang ? `${nDang}/${t.dang.length} dạng` : `${t.dang.length} dạng`}
                     </span>
-                    {have && <HaveChips have={have[t.path]} want={counts} show={whole} />}
+                    {have && <HaveChips have={have[t.path]} want={counts} show={whole} doan={doanPaths.has(t.path)} />}
                   </div>
                   {isOpen &&
                     t.dang
@@ -214,7 +240,14 @@ export default function ExamTopicPicker({ grades, type, onAdd, onClose }: Props)
                             />{" "}
                             {d}
                           </label>
-                          {have && <HaveChips have={have[dangPath(t.path, d)]} want={counts} show={picked.has(dangPath(t.path, d))} />}
+                          {have && (
+                            <HaveChips
+                              have={have[dangPath(t.path, d)]}
+                              want={counts}
+                              show={picked.has(dangPath(t.path, d))}
+                              doan={doanPaths.has(dangPath(t.path, d))}
+                            />
+                          )}
                         </div>
                       ))}
                 </div>
@@ -240,8 +273,19 @@ export default function ExamTopicPicker({ grades, type, onAdd, onClose }: Props)
             <div className="etp-sum">
               {picked.size ? (
                 <>
-                  Sẽ thêm <b>{picked.size} dòng</b>, mỗi dòng {perRow} câu, tổng <b>{picked.size * perRow} câu</b>. Dòng trùng thẻ đã có thì
-                  cộng thêm.
+                  Sẽ thêm <b>{picked.size} dòng</b>
+                  {nDoanRows < picked.size && (
+                    <>
+                      , mỗi dòng {perRow} câu, tổng <b>{(picked.size - nDoanRows) * perRow} câu</b>
+                    </>
+                  )}
+                  {nDoanRows > 0 && (
+                    <>
+                      {nDoanRows < picked.size ? " và " : ", "}
+                      <b>{nDoanRows} đoạn văn</b> (lấy trọn đoạn)
+                    </>
+                  )}
+                  . Dòng trùng thẻ đã có thì cộng thêm.
                   {shortRows.length > 0 && (
                     <div className="etp-short">
                       <b>{shortRows.length} dòng không đủ câu</b> (ô đỏ bên trái). Giảm số câu, chọn chủ đề khác hoặc sinh thêm câu trước.

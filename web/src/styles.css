@@ -2283,6 +2283,20 @@ a.pill:hover {
   color: #b42318;
   font-weight: 600;
 }
+.etp-have > span.doan {
+  background: #e8f0fe;
+  color: #1d4ed8;
+}
+.doan-cell {
+  white-space: nowrap;
+}
+.doan-cell .count {
+  width: 60px;
+  margin: 0 8px;
+}
+.doan-cell .have {
+  margin-right: 10px;
+}
 .etp-short {
   margin-top: 8px;
   color: #b42318;

@@ -265,3 +265,23 @@ def test_slash_in_curriculum_name_is_one_tag(client):
         fixed = bank.repair_split_tags(s)
         assert any(c["code"] == code for c in fixed)
         assert bank.tag_names(bank.get_question(s, code).tags[0])[-1] == "True / False / Not Given"
+
+
+def test_pick_whole_passages(client):
+    src = cloze("notice", 6) + cloze("leaflet", 7) + cloze("poster", 6) + SINGLE
+    assert len(client.post("/api/import/commit", json={"source": src, "status": "approved"}).json()["added"]) == 20
+    tag = "tieng-anh-12/doc-hieu"
+    pc = client.get("/api/exams/pick-counts", params={"type": "mcq"}).json()
+    assert pc[tag]["doan"] == 3 and pc[tag]["le"] == 0 and pc["tieng-anh-12"]["le"] == 1
+    av = client.post("/api/exams/availability", json={"mon": "Tiếng Anh", "sections": [
+        {"type": "mcq", "pick": [{"tag": tag, "passages": 1}]}]}).json()
+    assert av["sections"][0]["rows"] == [3]
+    exam = client.post("/api/exams", json={"title": "Đọc hiểu", "mon": "Tiếng Anh", "sections": [
+        {"name": "I", "type": "mcq", "pick": [{"tag": tag, "passages": 2}]}]})
+    assert exam.status_code == 201, exam.text
+    qs = exam.json()["variants"][0]["data"]["sections"][0]["questions"]
+    groups = {q["group"] for q in qs}
+    assert len(groups) == 2 and len(qs) in (12, 13)
+    bad = client.post("/api/exams", json={"title": "x", "mon": "Tiếng Anh", "sections": [
+        {"name": "I", "type": "mcq", "pick": [{"tag": tag, "passages": 4}]}]})
+    assert bad.status_code == 422 and "đoạn văn" in bad.json()["detail"]
