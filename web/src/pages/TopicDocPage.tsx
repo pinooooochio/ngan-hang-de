@@ -30,7 +30,7 @@ export function TopicDocListPage() {
           mon={mon}
           noun="chuyên đề"
           items={rows}
-          onMoved={(id, folder_id) => setRows((xs) => xs && xs.map((d) => (d.id === id ? { ...d, folder_id } : d)))}
+          onMoved={(ids, folder_id) => setRows((xs) => xs && xs.map((d) => (ids.includes(d.id) ? { ...d, folder_id } : d)))}
           actions={
             <Link className="button primary" to="/chuyen-de/moi">
               Tạo chuyên đề

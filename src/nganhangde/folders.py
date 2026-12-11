@@ -187,3 +187,14 @@ def quick(session: Session, kind: str, mon: str) -> list[Folder]:
             out.append(create(session, kind, mon, g["ten"]))
             have.add(g["ten"])
     return out
+
+
+def move_items(session: Session, kind: str, ids: list[int], folder_id: int | None) -> int:
+    """Chuyển nhiều mục một lần (cùng loại); mục khác môn với thư mục thì báo lỗi, không chuyển mục nào."""
+    model = item_model(kind)
+    items = list(session.scalars(select(model).where(model.id.in_(ids))))
+    if len(items) != len(set(ids)):
+        raise FolderError("có mục không tồn tại")
+    for it in items:
+        move_item(session, kind, it, folder_id)
+    return len(items)

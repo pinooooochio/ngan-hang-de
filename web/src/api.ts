@@ -1049,6 +1049,8 @@ export const api = {
     request<{ id: number; name: string; parent_id: number | null }>("PUT", `/api/folders/${id}`, body),
   deleteFolder: (id: number) => request<{ moved: number; subfolders: number }>("DELETE", `/api/folders/${id}`),
   quickFolders: (kind: FolderKind, mon: string) => request<{ created: string[] }>("POST", "/api/folders/quick", { kind, mon }),
+  moveManyToFolder: (kind: FolderKind, ids: number[], folder_id: number | null) =>
+    request<{ moved: number; folder_id: number | null }>("PUT", "/api/folders/items", { kind, ids, folder_id }),
   moveToFolder: (kind: FolderKind, id: number, folder_id: number | null) =>
     request<{ id: number; folder_id: number | null }>(
       "PUT",

@@ -326,6 +326,12 @@ class FolderQuickIn(BaseModel):
     mon: str = "Toán"
 
 
+class MoveManyIn(BaseModel):
+    kind: Literal["de", "chuyende"] = "de"
+    ids: list[int] = Field(min_length=1, max_length=1000)
+    folder_id: int | None = None
+
+
 class MoveIn(BaseModel):
     folder_id: int | None = None  # null: bỏ khỏi thư mục (Chưa phân loại)
 
@@ -1466,6 +1472,11 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
     def quick_folders(body: FolderQuickIn, session: Session = S):
         made = folder_call(session, folders.quick, session, body.kind, body.mon)
         return {"created": [f.name for f in made]}
+
+    @app.put("/api/folders/items", dependencies=[STAFF])
+    def move_many(body: MoveManyIn, session: Session = S):
+        n = folder_call(session, folders.move_items, session, body.kind, body.ids, body.folder_id)
+        return {"moved": n, "folder_id": body.folder_id}
 
     @app.put("/api/folders/{folder_id}", dependencies=[STAFF])
     def update_folder(folder_id: int, body: FolderUpdateIn, session: Session = S):

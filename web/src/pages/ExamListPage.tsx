@@ -36,7 +36,7 @@ export default function ExamListPage() {
           mon={mon}
           noun="đề"
           items={exams}
-          onMoved={(id, folder_id) => setExams((xs) => xs && xs.map((e) => (e.id === id ? { ...e, folder_id } : e)))}
+          onMoved={(ids, folder_id) => setExams((xs) => xs && xs.map((e) => (ids.includes(e.id) ? { ...e, folder_id } : e)))}
           actions={
             <Link to="/de/moi" className="button primary">
               Ghép đề mới
