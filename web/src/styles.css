@@ -570,6 +570,20 @@ main {
 .tex-center {
   text-align: center;
 }
+.tex-center > .tex-tabular {
+  margin-left: auto;
+  margin-right: auto;
+}
+.tex-tabular {
+  border-collapse: collapse;
+  margin: 6px 0;
+  max-width: 100%;
+  display: inline-table;
+}
+.tex-tabular td {
+  padding: 2px 18px 2px 0;
+  vertical-align: top;
+}
 .tex-immini {
   display: grid;
   grid-template-columns: 2fr 1fr;
