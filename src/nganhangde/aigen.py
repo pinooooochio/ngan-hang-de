@@ -1332,7 +1332,7 @@ def call_claude(system: str, user: str, model: str) -> tuple[str, dict]:
     import anthropic
 
     # khoá nhập trên trang Cài đặt thì dùng khoá đó, không thì thư viện tự đọc biến môi trường
-    client = anthropic.Anthropic(api_key=llm.CONFIG["key:claude"]) if llm.CONFIG.get("key:claude") else anthropic.Anthropic()
+    client = anthropic.Anthropic(api_key=llm.api_key("claude")) if llm.CONFIG.get("key:claude") else anthropic.Anthropic()
     try:
         with client.beta.messages.stream(
             model=model,

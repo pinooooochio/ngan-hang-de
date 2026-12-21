@@ -30,6 +30,11 @@ MODELS_DEFAULT = {"claude": DEFAULT_CLAUDE, "gemini": DEFAULT_GEMINI, "deepseek"
 CONFIG: dict[str, str] = {}
 
 
+def clean_key(key: str) -> str:
+    """Bỏ khoảng trắng và ký tự ẩn hay dính khi chép khoá (zero-width, BOM, xuống dòng)."""
+    return "".join(c for c in key if c.isascii() and c.isprintable() and not c.isspace())
+
+
 def load_config(values: dict[str, str]) -> None:
     CONFIG.clear()
     CONFIG.update({k: v for k, v in values.items() if v})
@@ -38,8 +43,8 @@ def load_config(values: dict[str, str]) -> None:
 def api_key(provider: str) -> str:
     """Khoá API của hãng: nhập trên web trước, không có thì lấy biến môi trường."""
     if CONFIG.get(f"key:{provider}"):
-        return CONFIG[f"key:{provider}"]
-    return next((os.environ[e] for e in KEY_ENV[provider] if os.environ.get(e)), "")
+        return clean_key(CONFIG[f"key:{provider}"])
+    return clean_key(next((os.environ[e] for e in KEY_ENV[provider] if os.environ.get(e)), ""))
 
 
 def key_source(provider: str) -> str | None:
@@ -144,6 +149,12 @@ def _post(url: str, body: dict, headers: dict, name: str) -> dict:
         raise LLMError(f"{name} API lỗi {e.code}: {detail}") from e
     except (urllib.error.URLError, TimeoutError) as e:
         raise LLMError(f"không kết nối được {name} API ({e})") from e
+    except UnicodeEncodeError as e:
+        raise LLMError(f"khoá {name} API có ký tự lạ (thường do chép kèm ký tự ẩn), hãy dán lại khoá") from e
+    except ValueError as e:  # trả về không phải JSON
+        raise LLMError(f"{name} API trả về dữ liệu không đọc được ({e})") from e
+    except Exception as e:  # noqa: BLE001  (lỗi mạng khác: ngắt kết nối giữa chừng…)
+        raise LLMError(f"gọi {name} API lỗi: {type(e).__name__}: {e}") from e
 
 
 def call_gemini(system: str, user: str, model: str) -> tuple[str, dict]:

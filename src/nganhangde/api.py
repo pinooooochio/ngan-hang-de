@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import io
 import random
 import shutil
@@ -744,6 +745,12 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         stop.set()
 
     app = FastAPI(title="Ngân hàng đề", lifespan=lifespan)
+
+    @app.exception_handler(Exception)
+    async def server_error(request: Request, exc: Exception):
+        # Lỗi không lường trước: ghi log đầy đủ và trả lý do ngắn để người dùng báo lại được
+        logging.getLogger("nganhangde").exception("lỗi máy chủ ở %s %s", request.method, request.url.path)
+        return JSONResponse(status_code=500, content={"detail": f"lỗi máy chủ: {type(exc).__name__}: {exc}"[:500]})
     app.state.engine = engine
     S = Depends(get_session)
 
@@ -949,9 +956,9 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
             if body.provider not in llm.PROVIDERS:
                 raise HTTPException(422, f"không có hãng {body.provider}")
             if body.key is not None:
-                key = body.key.strip()
-                if key and (len(key) < 8 or any(c.isspace() for c in key)):
-                    raise HTTPException(422, "khoá API không hợp lệ (quá ngắn hoặc có khoảng trắng)")
+                key = llm.clean_key(body.key)
+                if body.key.strip() and len(key) < 8:
+                    raise HTTPException(422, "khoá API không hợp lệ (quá ngắn)")
                 save_ai(session, f"key:{body.provider}", key)
             if body.models is not None:
                 ids = [m.strip() for m in body.models.replace("\n", ",").split(",") if m.strip()]
@@ -978,6 +985,8 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
             text, usage = aigen.call_model("Bạn là trợ lý kiểm tra kết nối.", "Trả lời đúng một từ: OK", model)
         except aigen.GenError as e:
             raise HTTPException(422, str(e))
+        except Exception as e:  # noqa: BLE001
+            raise HTTPException(422, f"thử {model} lỗi: {type(e).__name__}: {e}")
         return {"model": usage.get("model") or model, "reply": text.strip()[:200]}
 
     @app.get("/api/questions", dependencies=[STAFF])
