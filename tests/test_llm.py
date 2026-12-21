@@ -101,3 +101,25 @@ def test_keys_from_web(keys, db_url, tmp_path):
     # xoá khoá web: về biến môi trường (không có thì hết)
     r = c2.put("/api/settings/ai", json={"provider": "gemini", "key": ""}).json()
     assert next(p for p in r["providers"] if p["id"] == "gemini")["source"] is None
+
+
+def test_hidden_chars_and_errors(keys, db_url, tmp_path):
+    from fastapi.testclient import TestClient
+
+    from nganhangde.api import create_app
+
+    keys.setenv("NHD_FILES", str(tmp_path / "files"))
+    c = TestClient(create_app(db_url))
+    c.post("/api/auth/setup", json={"username": "admin", "password": "matkhau-admin"})
+    r = c.put("/api/settings/ai", json={"provider": "gemini", "key": "\ufeffAIza-khoa\u200b-web-9876 \n"})
+    assert r.status_code == 200, r.text
+    assert llm.api_key("gemini") == "AIza-khoa-web-9876"
+
+    def boom(url, body, headers, name):
+        raise RuntimeError("đứt kết nối")
+
+    keys.setattr(llm, "urllib", type("U", (), {"request": type("R", (), {"Request": lambda *a, **k: None,
+                                                                         "urlopen": lambda *a, **k: boom(1, 2, 3, 4)}),
+                                               "error": llm.urllib.error}))
+    r = c.post("/api/settings/ai/test", json={"provider": "gemini"})
+    assert r.status_code == 422 and "RuntimeError" in r.json()["detail"]
