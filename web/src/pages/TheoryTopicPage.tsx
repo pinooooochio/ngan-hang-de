@@ -45,7 +45,7 @@ function starter(t: TheoryTopic["topic"], english = false): string {
   return lines.join("\n") + "\n";
 }
 
-const ACTION = { sua: "Sửa", duyet: "Duyệt", import: "Import", ai: "Claude soạn" } as Record<string, string>;
+const ACTION = { sua: "Sửa", duyet: "Duyệt", import: "Import", ai: "AI soạn" } as Record<string, string>;
 
 export default function TheoryTopicPage() {
   const path = useParams()["*"] ?? "";
@@ -223,7 +223,7 @@ export default function TheoryTopicPage() {
           <Link className="button" to={`/chuyen-de/moi?chude=${t.path}`} title="Lý thuyết và bài tập của chủ đề này, xuất PDF">
             Tạo chuyên đề
           </Link>
-          <button onClick={() => setGen(!gen)}>Claude soạn…</button>
+          <button onClick={() => setGen(!gen)}>AI soạn…</button>
           <button className="primary" onClick={() => startEdit()}>
             {data.blocks.length ? "Soạn / sửa" : "Soạn lý thuyết"}
           </button>

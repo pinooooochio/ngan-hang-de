@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, type TheoryTopicSummary } from "../api";
+import { api, type AiModel, type TheoryTopicSummary } from "../api";
 import { useAuth } from "../auth";
 import { TheoryGenList } from "../components/TheoryGenPanel";
 import { useSubject } from "../subject";
+import ModelSelect, { useModelName } from "../components/ModelSelect";
 
 type Grade = { ten: string; slug: string; bac: string; mon: string; topics: TheoryTopicSummary[] };
 
@@ -24,6 +25,8 @@ export default function TheoryHomePage() {
   const [q, setQ] = useState("");
   const [only, setOnly] = useState<"" | "missing" | "draft">("");
   const [apiOk, setApiOk] = useState(false);
+  const [models, setModels] = useState<{ list: AiModel[]; def: string } | null>(null);
+  const aiName = useModelName(models?.list, models?.def);
   const [picking, setPicking] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [examples, setExamples] = useState(2);
@@ -46,7 +49,11 @@ export default function TheoryHomePage() {
 
   useEffect(() => {
     load();
-    if (staff) api.theoryGenList().then((r) => setApiOk(r.api)).catch(() => undefined);
+    if (staff)
+      api
+        .theoryGenList()
+        .then((r) => (setApiOk(r.api), setModels({ list: r.models, def: r.model })))
+        .catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -63,9 +70,9 @@ export default function TheoryHomePage() {
     try {
       const r = await api.theoryGen({ paths: [...picked], examples, mode: "api" });
       setMessage(
-        `Đã gửi Claude soạn phần còn thiếu của ${r.length} chủ đề${
+        `Đã gửi ${aiName} soạn phần còn thiếu của ${r.length} chủ đề${
           r.length < picked.size ? ` (${picked.size - r.length} chủ đề đã đủ, bỏ qua)` : ""
-        }. Theo dõi ở bảng "Các lần Claude soạn" bên dưới; lý thuyết mới vào dạng nháp.`,
+        }. Theo dõi ở bảng "Các lần AI soạn" bên dưới; lý thuyết mới vào dạng nháp.`,
       );
       setPicked(new Set());
       setPicking(false);
@@ -124,7 +131,7 @@ export default function TheoryHomePage() {
         <span className="spacer" />
         {staff && apiOk && (
           <button onClick={() => (setPicking(!picking), setPicked(new Set()))}>
-            {picking ? "Thôi chọn" : "Chọn chủ đề cho Claude soạn"}
+            {picking ? "Thôi chọn" : "Chọn chủ đề cho AI soạn"}
           </button>
         )}
         {staff && (
@@ -155,7 +162,7 @@ export default function TheoryHomePage() {
       {picking && (
         <div className="toolbar sticky-bar">
           <span>
-            Đã chọn <b>{picked.size}</b> chủ đề. Claude soạn phần còn thiếu (kiến thức chung, các dạng bài chưa có) của mỗi
+            Đã chọn <b>{picked.size}</b> chủ đề. {aiName} soạn phần còn thiếu (kiến thức chung, các dạng bài chưa có) của mỗi
             chủ đề, vào dạng nháp.
           </span>
           <span className="spacer" />
@@ -169,8 +176,9 @@ export default function TheoryHomePage() {
               ))}
             </select>
           </label>
+          <ModelSelect models={models?.list} fallback={models?.def} />
           <button className="primary" disabled={busy || !picked.size || picked.size > 40} onClick={send}>
-            Gửi Claude soạn
+            Gửi {aiName} soạn
           </button>
           {picked.size > 40 && <span className="error-text small">Tối đa 40 chủ đề mỗi đợt</span>}
         </div>

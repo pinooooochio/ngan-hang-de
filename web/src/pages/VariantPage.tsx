@@ -4,12 +4,14 @@ import { api, levelLabel, typeLabel, type Curriculum, type GenBatchDetail, type 
 import QuestionView from "../components/QuestionView";
 import { bankLink } from "../components/GenHistory";
 import { GenItems } from "./GeneratePage";
+import ModelSelect, { useModelName } from "../components/ModelSelect";
 
 /** Sinh biến thể của một câu: cùng dạng, cùng mức độ, chỉ đổi số liệu. Câu mới vào cùng nhóm biến thể. */
 export default function VariantPage() {
   const { code = "" } = useParams();
   const [q, setQ] = useState<Question | null>(null);
   const [cur, setCur] = useState<Curriculum | null>(null);
+  const aiName = useModelName(cur?.models, cur?.model);
   const [count, setCount] = useState(5);
   const [params, setParams] = useState<GenParams | null>(null);
   const [prompt, setPrompt] = useState("");
@@ -144,21 +146,22 @@ export default function VariantPage() {
         )}
       </div>
       <div className="toolbar">
+        <ModelSelect models={cur?.models} fallback={cur?.model} />
         <button className="primary" disabled={busy || !params || !cur?.api || !!running} onClick={generate}>
-          Sinh {count} biến thể bằng Claude
+          Sinh {count} biến thể bằng {aiName}
         </button>
         <button disabled={busy || !params} onClick={getPrompt}>
-          Lấy prompt để tự dán vào Claude
+          Lấy prompt để tự dán vào AI
         </button>
         {cur && !cur.api && (
-          <span className="muted small">Máy chủ chưa có ANTHROPIC_API_KEY nên chưa sinh trực tiếp được; dùng cách lấy prompt.</span>
+          <span className="muted small">Máy chủ chưa có khoá API (Claude, Gemini hoặc DeepSeek) nên chưa sinh trực tiếp được; dùng cách lấy prompt.</span>
         )}
       </div>
 
       {saved && (
         <div className={`alert ${saved.status === "failed" ? "error" : running ? "warn" : "ok"}`}>
           {running ? (
-            <>Claude đang soạn biến thể, trang tự cập nhật khi xong.</>
+            <>{aiName} đang soạn biến thể, trang tự cập nhật khi xong.</>
           ) : saved.status === "failed" ? (
             <>Lần sinh lỗi: {saved.error}</>
           ) : (

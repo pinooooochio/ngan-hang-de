@@ -20,6 +20,7 @@ import GenHistory, { bankLink } from "../components/GenHistory";
 import TopicPicker from "../components/TopicPicker";
 import { ANH, useSubject } from "../subject";
 import Tex from "../components/Tex";
+import ModelSelect, { useModelName } from "../components/ModelSelect";
 
 const TARGET_KEY = "nhd.gen.target";
 const COUNT_KEY = "nhd.gen.count";
@@ -71,6 +72,7 @@ let nextKey = 1;
 
 export default function GeneratePage() {
   const [cur, setCur] = useState<Curriculum | null>(null);
+  const aiName = useModelName(cur?.models, cur?.model);
   // mở từ trang "Theo chủ đề": ?lop=<tên lớp>&chude=<tên chủ đề>
   const [search] = useSearchParams();
   const [grade, setGrade] = useState(search.get("lop") || "Lớp 12");
@@ -529,7 +531,7 @@ export default function GeneratePage() {
         )}
         {total > maxTotal && (
           <div className="alert warn">
-            Sinh bằng Claude mỗi đợt tối đa {maxTotal} câu; hãy bớt số câu hoặc chia thành nhiều đợt. Cách lấy prompt thì
+            Sinh bằng API mỗi đợt tối đa {maxTotal} câu; hãy bớt số câu hoặc chia thành nhiều đợt. Cách lấy prompt thì
             không giới hạn, hệ thống chia thành từng phần {maxPrompt} câu.
           </div>
         )}
@@ -563,16 +565,17 @@ export default function GeneratePage() {
         )}
 
         <div className="toolbar">
+          <ModelSelect models={cur?.models} fallback={cur?.model} />
           <button className="primary" disabled={busy || !ready || !cur?.api} onClick={generate}>
-            Sinh bằng Claude{rows.length > 1 ? ` (${rows.length} ô)` : ""}
+            Sinh bằng {aiName}{rows.length > 1 ? ` (${rows.length} ô)` : ""}
           </button>
           <button disabled={busy || !filled} onClick={getPrompt}>
-            Lấy prompt để tự dán vào Claude{parts.length > 1 ? ` (${parts.length} phần)` : ""}
+            Lấy prompt để tự dán vào AI{parts.length > 1 ? ` (${parts.length} phần)` : ""}
           </button>
           <span className="muted small">
             {cur?.api ? (
               <>
-                Máy chủ gọi {cur.model}, mỗi dòng là một lần gọi, chạy lần lượt
+                Máy chủ gọi mô hình đã chọn, mỗi dòng là một lần gọi, chạy lần lượt
                 {rows.length > 0 && (
                   <>
                     : {rows.length} lần gọi, khoảng {Math.round(rows.reduce((s, r) => s + outTokens(r), 0) / 1000)} nghìn token
@@ -582,7 +585,7 @@ export default function GeneratePage() {
                 .
               </>
             ) : (
-              <>Máy chủ chưa có ANTHROPIC_API_KEY nên chưa sinh trực tiếp được; dùng cách lấy prompt.</>
+              <>Máy chủ chưa có khoá API (Claude, Gemini hoặc DeepSeek) nên chưa sinh trực tiếp được; dùng cách lấy prompt.</>
             )}
           </span>
         </div>

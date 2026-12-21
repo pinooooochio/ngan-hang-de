@@ -144,7 +144,7 @@ def create(session: Session, params: dict, mode: str, output: str | None = None,
         import_batch(session, batch, output)
     else:
         if not aigen.api_available():
-            raise aigen.GenError("máy chủ chưa có ANTHROPIC_API_KEY, hãy dùng cách chép prompt")
+            raise aigen.GenError(aigen.NO_KEY)
         session.commit()
     return batch
 

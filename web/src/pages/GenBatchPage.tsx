@@ -48,7 +48,7 @@ export default function GenBatchPage() {
       <div className="muted">
         {p.grade} › {p.topic}
         {p.dang && <> › {p.dang}</>} · {levelLabel(p.level)} · {typeLabel(p.type)} · {p.count} câu ·{" "}
-        {b.mode === "api" ? `Claude API (${b.model})` : "dán tay"}
+        {b.mode === "api" ? `API (${b.model})` : "dán tay"}
         {b.usage && (
           <>
             {" "}
@@ -58,7 +58,7 @@ export default function GenBatchPage() {
       </div>
       {p.figure && <div className="muted">Mỗi câu có hình vẽ</div>}
       {p.notes && <div className="muted">Yêu cầu thêm: {p.notes}</div>}
-      {busy && <div className="alert warn">Claude đang soạn câu hỏi, trang tự cập nhật khi xong.</div>}
+      {busy && <div className="alert warn">AI đang soạn câu hỏi, trang tự cập nhật khi xong.</div>}
       {b.error && <div className={`alert ${b.status === "failed" ? "error" : "warn"}`}>{b.error}</div>}
 
       {b.items.length > 0 && (
@@ -77,7 +77,7 @@ export default function GenBatchPage() {
       </details>
       {b.output && (
         <details>
-          <summary>Kết quả gốc từ Claude</summary>
+          <summary>Kết quả gốc từ AI</summary>
           <pre className="mono-block">{b.output}</pre>
         </details>
       )}

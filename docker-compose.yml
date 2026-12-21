@@ -19,9 +19,15 @@ services:
       NHD_FILES: /app/files
       # Bản sao lưu lưu ra thư mục ./backups trên máy thật (ngoài Docker)
       NHD_BACKUPS: /app/backups
-      # Khoá Claude API để sinh câu hỏi trực tiếp (đặt trong file .env cạnh file này); bỏ trống thì dùng cách chép prompt
+      # Khoá API để AI sinh câu hỏi / lý thuyết trực tiếp (đặt trong file .env cạnh file này); có khoá nào thì
+      # hãng đó hiện trong ô "Mô hình", bỏ trống hết thì dùng cách chép prompt
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      # Mô hình mặc định, và danh sách mô hình Gemini / DeepSeek (mã cách nhau bằng dấu phẩy)
       NHD_MODEL: ${NHD_MODEL:-claude-opus-5-5}
+      NHD_GEMINI_MODELS: ${NHD_GEMINI_MODELS:-gemini-3.1-pro-preview,gemini-3.6-flash}
+      NHD_DEEPSEEK_MODELS: ${NHD_DEEPSEEK_MODELS:-deepseek-v4-pro,deepseek-flash}
     # Chưa có đăng nhập nên chỉ mở cho máy này
     ports:
       - "127.0.0.1:8000:8000"
