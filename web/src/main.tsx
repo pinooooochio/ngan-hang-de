@@ -31,6 +31,7 @@ import PracticeHomePage, {
 } from "./pages/PracticeHomePage";
 import RequestsPage from "./pages/RequestsPage";
 import SettingsPage from "./pages/SettingsPage";
+import AiSettingsPage from "./pages/AiSettingsPage";
 import TagsPage from "./pages/TagsPage";
 import TheoryHomePage from "./pages/TheoryHomePage";
 import TheoryImportPage from "./pages/TheoryImportPage";
@@ -75,6 +76,7 @@ function Guarded() {
         <Route path="/luyen/:id" element={<AttemptPage />} />
         <Route path="/tai-khoan" element={<AccountPage />} />
         <Route path="/cai-dat" element={<SettingsPage />} />
+        <Route path="/cai-dat/ai" element={<AiSettingsPage />} />
         <Route path="/cai-dat/nguoi-dung" element={<UsersPage />} />
         <Route path="/cai-dat/yeu-cau" element={<RequestsPage />} />
         <Route path="/cai-dat/nhat-ky" element={<LogPage />} />

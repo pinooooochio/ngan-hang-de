@@ -21,6 +21,43 @@ DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
 TIMEOUT = 900  # giây; một lần sinh có thể dài
 
 PROVIDERS = {"claude": "Claude", "gemini": "Gemini", "deepseek": "DeepSeek"}
+KEY_ENV = {"claude": ("ANTHROPIC_API_KEY",), "gemini": ("GEMINI_API_KEY", "GOOGLE_API_KEY"), "deepseek": ("DEEPSEEK_API_KEY",)}
+MODELS_ENV = {"claude": "NHD_CLAUDE_MODELS", "gemini": "NHD_GEMINI_MODELS", "deepseek": "NHD_DEEPSEEK_MODELS"}
+MODELS_DEFAULT = {"claude": DEFAULT_CLAUDE, "gemini": DEFAULT_GEMINI, "deepseek": DEFAULT_DEEPSEEK}
+
+# Cấu hình nhập ở trang Cài đặt (bảng ai_config), ưu tiên hơn biến môi trường:
+# "key:<hãng>" khoá API, "models:<hãng>" danh sách mô hình, "default" mô hình mặc định.
+CONFIG: dict[str, str] = {}
+
+
+def load_config(values: dict[str, str]) -> None:
+    CONFIG.clear()
+    CONFIG.update({k: v for k, v in values.items() if v})
+
+
+def api_key(provider: str) -> str:
+    """Khoá API của hãng: nhập trên web trước, không có thì lấy biến môi trường."""
+    if CONFIG.get(f"key:{provider}"):
+        return CONFIG[f"key:{provider}"]
+    return next((os.environ[e] for e in KEY_ENV[provider] if os.environ.get(e)), "")
+
+
+def key_source(provider: str) -> str | None:
+    if CONFIG.get(f"key:{provider}"):
+        return "web"
+    if any(os.environ.get(e) for e in KEY_ENV[provider]) or (
+            provider == "claude" and os.environ.get("ANTHROPIC_AUTH_TOKEN")):
+        return "env"
+    return None
+
+
+def model_ids(provider: str) -> list[str]:
+    raw = CONFIG.get(f"models:{provider}") or os.environ.get(MODELS_ENV[provider]) or MODELS_DEFAULT[provider]
+    return _split(raw)
+
+
+def configured_default() -> str:
+    return CONFIG.get("default") or os.environ.get("NHD_MODEL") or DEFAULT_CLAUDE
 
 
 class LLMError(Exception):
@@ -51,25 +88,20 @@ def _split(v: str) -> list[str]:
 
 
 def has_key(provider: str) -> bool:
-    if provider == "gemini":
-        return bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
-    if provider == "deepseek":
-        return bool(os.environ.get("DEEPSEEK_API_KEY"))
-    try:
-        import anthropic  # noqa: F401
-    except ImportError:
-        return False
-    return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+    if provider == "claude":
+        try:
+            import anthropic  # noqa: F401
+        except ImportError:
+            return False
+    return key_source(provider) is not None
 
 
 def all_models() -> list[Model]:
     """Mọi mô hình đã cấu hình, theo thứ tự Claude, Gemini, DeepSeek (kể cả hãng chưa có khoá)."""
-    out = [Model(m, "claude") for m in _split(os.environ.get("NHD_CLAUDE_MODELS", ""))] or []
-    claude_default = os.environ.get("NHD_MODEL", DEFAULT_CLAUDE)
-    if provider_of(claude_default) == "claude" and claude_default not in [m.id for m in out]:
-        out.insert(0, Model(claude_default, "claude"))
-    out += [Model(m, "gemini") for m in _split(os.environ.get("NHD_GEMINI_MODELS", DEFAULT_GEMINI))]
-    out += [Model(m, "deepseek") for m in _split(os.environ.get("NHD_DEEPSEEK_MODELS", DEFAULT_DEEPSEEK))]
+    out = [Model(m, p) for p in PROVIDERS for m in model_ids(p)]
+    want = configured_default()
+    if want not in [m.id for m in out]:
+        out.insert(0, Model(want, provider_of(want)))
     return out
 
 
@@ -79,7 +111,7 @@ def available_models() -> list[Model]:
 
 def default_model() -> str:
     """NHD_MODEL nếu hãng của nó có khoá, không thì mô hình đầu tiên dùng được."""
-    want = os.environ.get("NHD_MODEL", DEFAULT_CLAUDE)
+    want = configured_default()
     if has_key(provider_of(want)):
         return want
     avail = available_models()
@@ -115,7 +147,7 @@ def _post(url: str, body: dict, headers: dict, name: str) -> dict:
 
 
 def call_gemini(system: str, user: str, model: str) -> tuple[str, dict]:
-    key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY") or ""
+    key = api_key("gemini")
     m = model.removeprefix("models/")
     data = _post(
         GEMINI_URL.format(model=m),
@@ -147,7 +179,7 @@ def call_gemini(system: str, user: str, model: str) -> tuple[str, dict]:
 
 
 def call_deepseek(system: str, user: str, model: str) -> tuple[str, dict]:
-    key = os.environ.get("DEEPSEEK_API_KEY", "")
+    key = api_key("deepseek")
     data = _post(
         DEEPSEEK_URL,
         {

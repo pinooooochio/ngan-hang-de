@@ -94,6 +94,7 @@ export const MODULES: Module[] = [
       { to: "/cai-dat/nguoi-dung", label: "Người dùng và phân quyền" },
       { to: "/cai-dat/yeu-cau", label: "Yêu cầu tải đáp án" },
       { to: "/cai-dat/nhat-ky", label: "Nhật ký sửa câu" },
+      { to: "/cai-dat/ai", label: "Khoá API và mô hình AI" },
       { to: "/sao-luu", label: "Sao lưu và khôi phục" },
       { to: "/cai-dat", label: "Cài đặt chung" },
     ],

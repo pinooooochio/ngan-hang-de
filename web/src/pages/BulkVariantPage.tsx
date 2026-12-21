@@ -610,7 +610,7 @@ export default function BulkVariantPage() {
             </button>
             {cur && !cur.api && (
               <span className="muted small">
-                Máy chủ chưa có khoá API (Claude, Gemini hoặc DeepSeek) nên chưa
+                Chưa có khoá API (Admin nhập ở Cài đặt › Khoá API và mô hình AI) nên chưa
                 sinh trực tiếp được; dùng cách lấy prompt.
               </span>
             )}
