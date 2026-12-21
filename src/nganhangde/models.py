@@ -488,3 +488,14 @@ class Setting(Base):
 
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[dict | list | str | int | bool | None] = mapped_column(JSON)
+
+
+class AiConfig(Base):
+    """Khoá API và danh sách mô hình AI nhập ở trang Cài đặt (ưu tiên hơn biến môi trường).
+    Không đưa vào bản sao lưu, khôi phục không xoá."""
+
+    __tablename__ = "ai_config"
+
+    name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    value: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)

@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from . import aigen, chuyende, folders, overview, params, theory, theorygen, auth, backup, bank, builds, figures, generator, practice, render, serialize, subjects
+from . import aigen, llm, chuyende, folders, overview, params, theory, theorygen, auth, backup, bank, builds, figures, generator, practice, render, serialize, subjects
 from .compile import compile_tex, latex_available
 from .db import get_url, upgrade_schema
 from .models import (
@@ -45,6 +45,7 @@ from .models import (
     QuestionType,
     Role,
     Setting,
+    AiConfig,
     Status,
     TheoryLog,
     TopicDoc,
@@ -519,6 +520,18 @@ class PublishIn(BaseModel):
     published: bool
 
 
+class AiSettingsIn(BaseModel):
+    provider: str | None = None
+    key: str | None = Field(None, max_length=500)  # "" là xoá khoá nhập trên web
+    models: str | None = Field(None, max_length=1000)  # mã mô hình cách nhau bằng dấu phẩy, "" là về mặc định
+    default: str | None = Field(None, max_length=100)
+
+
+class AiTestIn(BaseModel):
+    provider: str | None = None
+    model: str | None = Field(None, max_length=100)
+
+
 class PublishManyIn(BaseModel):
     ids: list[int] = Field(..., min_length=1, max_length=1000)
     published: bool
@@ -714,6 +727,7 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
     with SessionLocal() as s:
         bank.migrate_groups(s)  # nhóm biến thể kiểu cũ (mã câu gốc) sang bảng nhóm
         bank.repair_split_tags(s)  # thẻ bị tách nhầm ở dấu phẩy trong tên chủ đề (bản cũ)
+        llm.load_config({r.name: r.value for r in s.scalars(select(AiConfig))})  # khoá API nhập trên web
 
     def get_session() -> Iterator[Session]:
         with SessionLocal() as s:
@@ -887,6 +901,84 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
             session.add(row)
         session.commit()
         return {k: get_setting(session, k) for k in SETTINGS}
+
+    # ---------- Khoá API và mô hình AI (chỉ Admin) ----------
+
+    def ai_settings_json() -> dict:
+        def hint(k: str) -> str:
+            return f"…{k[-4:]}" if len(k) > 8 else "…"
+
+        return {
+            "providers": [
+                {
+                    "id": p,
+                    "name": name,
+                    "source": llm.key_source(p),  # "web", "env" hoặc None
+                    "hint": hint(llm.api_key(p)) if llm.key_source(p) else None,
+                    "env": list(llm.KEY_ENV[p]),
+                    "models": llm.model_ids(p),
+                    "models_web": bool(llm.CONFIG.get(f"models:{p}")),
+                    "default_models": llm.MODELS_DEFAULT[p],
+                }
+                for p, name in llm.PROVIDERS.items()
+            ],
+            "default": llm.configured_default(),
+            "default_web": bool(llm.CONFIG.get("default")),
+            "effective": llm.default_model(),
+            "available": aigen.model_options(),
+        }
+
+    def save_ai(session: Session, name: str, value: str | None) -> None:
+        row = session.get(AiConfig, name)
+        if value:
+            if row is None:
+                session.add(AiConfig(name=name, value=value))
+            else:
+                row.value = value
+        elif row is not None:
+            session.delete(row)
+
+    @app.get("/api/settings/ai", dependencies=[ADMIN])
+    def read_ai_settings():
+        return ai_settings_json()
+
+    @app.put("/api/settings/ai", dependencies=[ADMIN])
+    def write_ai_settings(body: AiSettingsIn, session: Session = S):
+        """Lưu khoá / danh sách mô hình của một hãng, hoặc mô hình mặc định. Chuỗi rỗng là xoá (về biến môi trường)."""
+        if body.provider is not None:
+            if body.provider not in llm.PROVIDERS:
+                raise HTTPException(422, f"không có hãng {body.provider}")
+            if body.key is not None:
+                key = body.key.strip()
+                if key and (len(key) < 8 or any(c.isspace() for c in key)):
+                    raise HTTPException(422, "khoá API không hợp lệ (quá ngắn hoặc có khoảng trắng)")
+                save_ai(session, f"key:{body.provider}", key)
+            if body.models is not None:
+                ids = [m.strip() for m in body.models.replace("\n", ",").split(",") if m.strip()]
+                bad = [m for m in ids if llm.provider_of(m) != body.provider]
+                if bad:
+                    raise HTTPException(422, f"mô hình {bad[0]} không phải của {llm.PROVIDERS[body.provider]}")
+                save_ai(session, f"models:{body.provider}", ",".join(dict.fromkeys(ids)))
+        if body.default is not None:
+            d = body.default.strip()
+            if d and d not in [m.id for m in llm.all_models()]:
+                raise HTTPException(422, f"không có mô hình {d}")
+            save_ai(session, "default", d)
+        session.commit()
+        llm.load_config({r.name: r.value for r in session.scalars(select(AiConfig))})
+        return ai_settings_json()
+
+    @app.post("/api/settings/ai/test", dependencies=[ADMIN])
+    def test_ai(body: AiTestIn):
+        """Gửi một câu rất ngắn để thử khoá và mô hình."""
+        model = body.model or next(iter(llm.model_ids(body.provider or "claude")), "")
+        if not llm.has_key(llm.provider_of(model)):
+            raise HTTPException(422, f"chưa có khoá API của {llm.PROVIDERS[llm.provider_of(model)]}")
+        try:
+            text, usage = aigen.call_model("Bạn là trợ lý kiểm tra kết nối.", "Trả lời đúng một từ: OK", model)
+        except aigen.GenError as e:
+            raise HTTPException(422, str(e))
+        return {"model": usage.get("model") or model, "reply": text.strip()[:200]}
 
     @app.get("/api/questions", dependencies=[STAFF])
     def list_questions(

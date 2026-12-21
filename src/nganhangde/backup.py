@@ -52,7 +52,7 @@ TABLE_NAMES = {
 }
 
 # Phiên đăng nhập không sao lưu: khôi phục xong mọi người đăng nhập lại
-SKIP_TABLES = {"user_sessions"}
+SKIP_TABLES = {"user_sessions", "ai_config"}  # khoá API không đi theo file sao lưu
 # Bản sao lưu cũ (chưa có tài khoản) thì giữ tài khoản hiện tại để không tự khoá mình ngoài
 KEEP_IF_ABSENT = {"users", "user_sessions"}
 
@@ -321,6 +321,7 @@ def restore(engine: Engine, src: bytes | Path, safety_backup: bool = True) -> di
 
         all_tables = Base.metadata.sorted_tables
         keep = KEEP_IF_ABSENT if "users" not in archive.manifest.get("tables", {}) else set()
+        keep = keep | {"ai_config"}  # khoá API của máy này giữ nguyên
         with engine.begin() as conn:
             for table in reversed(all_tables):
                 if table.name not in keep:

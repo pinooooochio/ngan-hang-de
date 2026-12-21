@@ -154,7 +154,7 @@ export default function VariantPage() {
           Lấy prompt để tự dán vào AI
         </button>
         {cur && !cur.api && (
-          <span className="muted small">Máy chủ chưa có khoá API (Claude, Gemini hoặc DeepSeek) nên chưa sinh trực tiếp được; dùng cách lấy prompt.</span>
+          <span className="muted small">Chưa có khoá API (Admin nhập ở Cài đặt › Khoá API và mô hình AI) nên chưa sinh trực tiếp được; dùng cách lấy prompt.</span>
         )}
       </div>
 

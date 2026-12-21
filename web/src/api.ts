@@ -361,6 +361,27 @@ export interface AiModel {
   label: string;
 }
 
+export interface AiProviderSettings {
+  id: "claude" | "gemini" | "deepseek";
+  name: string;
+  /** Khoá lấy từ đâu: nhập trên web, biến môi trường, hoặc chưa có. */
+  source: "web" | "env" | null;
+  /** Bốn ký tự cuối của khoá, ví dụ "…a1b2". */
+  hint: string | null;
+  env: string[];
+  models: string[];
+  models_web: boolean;
+  default_models: string;
+}
+
+export interface AiSettings {
+  providers: AiProviderSettings[];
+  default: string;
+  default_web: boolean;
+  effective: string;
+  available: AiModel[];
+}
+
 export interface Curriculum {
   grades: CurriculumGrade[];
   api: boolean;
@@ -939,6 +960,11 @@ export const api = {
   updateUser: (id: number, body: { display_name?: string; role?: Role; active?: boolean; password?: string }) =>
     request<UserRow>("PUT", `/api/users/${id}`, body),
   getSettings: () => request<AppSettings>("GET", "/api/settings"),
+  getAiSettings: () => request<AiSettings>("GET", "/api/settings/ai"),
+  saveAiSettings: (body: { provider?: string; key?: string; models?: string; default?: string }) =>
+    request<AiSettings>("PUT", "/api/settings/ai", body),
+  testAi: (body: { provider?: string; model?: string }) =>
+    request<{ model: string; reply: string }>("POST", "/api/settings/ai/test", body),
   saveSettings: (body: Partial<AppSettings>) => request<AppSettings>("PUT", "/api/settings", body),
   questionLog: (code: string) => request<LogEntry[]>("GET", `/api/questions/${encodeURIComponent(code)}/log`),
   logEntry: (id: number) => request<LogEntry & { before: string | null }>("GET", `/api/question-logs/${id}`),

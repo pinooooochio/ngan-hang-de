@@ -585,7 +585,7 @@ export default function GeneratePage() {
                 .
               </>
             ) : (
-              <>Máy chủ chưa có khoá API (Claude, Gemini hoặc DeepSeek) nên chưa sinh trực tiếp được; dùng cách lấy prompt.</>
+              <>Chưa có khoá API (Admin nhập ở Cài đặt › Khoá API và mô hình AI) nên chưa sinh trực tiếp được; dùng cách lấy prompt.</>
             )}
           </span>
         </div>

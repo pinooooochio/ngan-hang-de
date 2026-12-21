@@ -1322,7 +1322,7 @@ def model_options() -> list[dict]:
     return [{"id": m.id, "provider": m.provider, "label": m.label} for m in llm.available_models()]
 
 
-NO_KEY = ("máy chủ chưa có khoá API (ANTHROPIC_API_KEY, GEMINI_API_KEY hoặc DEEPSEEK_API_KEY), "
+NO_KEY = ("chưa có khoá API của mô hình này (Admin nhập ở Cài đặt › Khoá API và mô hình AI, hoặc file .env), "
           "hãy dùng cách chép prompt")
 
 
@@ -1331,7 +1331,8 @@ def call_claude(system: str, user: str, model: str) -> tuple[str, dict]:
     prompt hệ thống cố định nên được cache giữa các lần sinh."""
     import anthropic
 
-    client = anthropic.Anthropic()
+    # khoá nhập trên trang Cài đặt thì dùng khoá đó, không thì thư viện tự đọc biến môi trường
+    client = anthropic.Anthropic(api_key=llm.CONFIG["key:claude"]) if llm.CONFIG.get("key:claude") else anthropic.Anthropic()
     try:
         with client.beta.messages.stream(
             model=model,
