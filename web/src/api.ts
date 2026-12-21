@@ -1,3 +1,4 @@
+import { chosenModel } from "./components/ModelSelect";
 // Gọi API của máy chủ (FastAPI)
 
 export type Level = "NB" | "TH" | "VD" | "VDC";
@@ -353,10 +354,18 @@ export interface CurriculumGrade {
   chu_de: CurriculumTopic[];
 }
 
+/** Mô hình AI có khoá API trên máy chủ. */
+export interface AiModel {
+  id: string;
+  provider: "claude" | "gemini" | "deepseek";
+  label: string;
+}
+
 export interface Curriculum {
   grades: CurriculumGrade[];
   api: boolean;
   model: string;
+  models: AiModel[];
   max_count: number;
   max_total: number;
   /** Tổng số câu tối đa của một prompt dán tay; nhiều hơn thì chia phần. */
@@ -861,6 +870,12 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   return (type.includes("application/json") ? res.json() : res.blob()) as Promise<T>;
 }
 
+/** Mô hình AI đã chọn ở ô "Mô hình", gửi kèm khi sinh bằng API. */
+const withModel = (mode?: string) => {
+  const m = mode === "api" ? chosenModel() : null;
+  return m ? { model: m } : {};
+};
+
 export const api = {
   subjects: () => request<Subject[]>("GET", "/api/subjects"),
   listQuestions: (params: Record<string, string | number | undefined>) => {
@@ -978,13 +993,13 @@ export const api = {
   genPrompt: (p: GenParams) => request<{ system: string; user: string; combined: string }>("POST", "/api/gen/prompt", p),
   genCheck: (params: GenParams, output: string) => request<GenItem[]>("POST", "/api/gen/check", { params, output }),
   genCreate: (params: GenParams, mode: "api" | "manual", output?: string) =>
-    request<GenBatchDetail>("POST", "/api/gen/batches", { params, mode, output }),
+    request<GenBatchDetail>("POST", "/api/gen/batches", { params, mode, output, ...withModel(mode) }),
   genBatches: () => request<GenBatch[]>("GET", "/api/gen/batches"),
   genPromptMulti: (rows: GenParams[]) =>
     request<{ system: string; user: string; combined: string }>("POST", "/api/gen/prompt/multi", { rows }),
   genCheckMulti: (rows: GenParams[], output: string) => request<GenMultiCheck>("POST", "/api/gen/check/multi", { rows, output }),
   genCreateMulti: (rows: GenParams[], mode: "api" | "manual", output?: string, group_id?: string) =>
-    request<{ group_id: string; batches: GenBatch[] }>("POST", "/api/gen/batches/multi", { rows, mode, output, group_id }),
+    request<{ group_id: string; batches: GenBatch[] }>("POST", "/api/gen/batches/multi", { rows, mode, output, group_id, ...withModel(mode) }),
   variantPlan: (body: {
     tag?: string;
     levels?: Level[];
@@ -998,7 +1013,7 @@ export const api = {
     request<{ parts: { codes: string[]; count: number; combined: string }[] }>("POST", "/api/gen/variants/prompts", body),
   variantCheck: (body: VariantRun, output: string) => request<GenItem[]>("POST", "/api/gen/variants/check", { ...body, output }),
   variantBatches: (body: VariantRun, mode: "api" | "manual", output?: string, group_id?: string) =>
-    request<{ group_id: string; batches: GenBatch[] }>("POST", "/api/gen/variants/batches", { ...body, mode, output, group_id }),
+    request<{ group_id: string; batches: GenBatch[] }>("POST", "/api/gen/variants/batches", { ...body, mode, output, group_id, ...withModel(mode) }),
   genBatch: (id: number) => request<GenBatchDetail>("GET", `/api/gen/batches/${id}`),
   genRetry: (id: number) => request<GenBatchDetail>("POST", `/api/gen/batches/${id}/retry`),
   backupInfo: () => request<BackupInfo>("GET", "/api/backup/info"),
@@ -1041,9 +1056,9 @@ export const api = {
   }) => request<{ topics: ({ path: string; ten: string } & TheorySaveResult)[] }>("POST", "/api/theory/import/commit", body),
   theoryGenPrompt: (body: Omit<TheoryGenIn, "mode">) =>
     request<{ params: TheoryGenBatch["params"]; combined: string }>("POST", "/api/theory/gen/prompt", { ...body, mode: "manual" }),
-  theoryGen: (body: TheoryGenIn) => request<TheoryGenBatch[]>("POST", "/api/theory/gen", body),
+  theoryGen: (body: TheoryGenIn) => request<TheoryGenBatch[]>("POST", "/api/theory/gen", { ...body, ...withModel(body.mode) }),
   theoryGenList: (path?: string) =>
-    request<{ api: boolean; model: string; batches: TheoryGenBatch[] }>(
+    request<{ api: boolean; model: string; models: AiModel[]; batches: TheoryGenBatch[] }>(
       "GET",
       `/api/theory/gen${path ? `?path=${encodeURIComponent(path)}` : ""}`,
     ),

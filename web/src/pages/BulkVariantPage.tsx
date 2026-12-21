@@ -20,6 +20,7 @@ import { TagSelect } from "../components/TagTree";
 import { useSubject } from "../subject";
 import QuestionView from "../components/QuestionView";
 import { GenItems } from "./GeneratePage";
+import ModelSelect, { useModelName } from "../components/ModelSelect";
 
 /** Mã câu chọn ở ngân hàng, chuyển sang trang này qua sessionStorage (danh sách có thể dài). */
 export const PICKED_KEY = "nhd.variant.codes";
@@ -48,6 +49,7 @@ export default function BulkVariantPage() {
   }, [english]);
   const [exams, setExams] = useState<ExamSummary[]>([]);
   const [cur, setCur] = useState<Curriculum | null>(null);
+  const aiName = useModelName(cur?.models, cur?.model);
   const [tag, setTag] = useState("");
   const [levels, setLevels] = useState<Set<Level>>(
     new Set(LEVELS.map((l) => l.value)),
@@ -258,11 +260,11 @@ export default function BulkVariantPage() {
       </div>
       {conv ? (
         <p className="hint">
-          Claude viết lại mỗi câu gốc thành một mẫu câu tham số: số liệu thành
+          AI viết lại mỗi câu gốc thành một mẫu câu tham số: số liệu thành
           tham số, đáp án và phương án nhiễu thành công thức. Máy bốc thử mẫu,
           mẫu đạt thì vào ngân hàng ở dạng nháp, cùng nhóm biến thể với câu gốc
           (mỗi đề vẫn chỉ lấy một câu của nhóm). Chỉ câu trắc nghiệm và trả lời
-          ngắn đã duyệt mới chuyển được; câu không tham số hoá hợp lý thì Claude
+          ngắn đã duyệt mới chuyển được; câu không tham số hoá hợp lý thì AI
           bỏ qua. Duyệt mẫu ở trang soạn câu, nơi có 3 bản mẫu và nút "Bộ số
           khác".
         </p>
@@ -555,7 +557,7 @@ export default function BulkVariantPage() {
             {conv ? (
               <span className="muted small">
                 {codes.length} câu gốc → <b>{codes.length} mẫu câu tham số</b>,
-                khoảng {calls} lần gọi Claude (mỗi lần {pack} câu gốc)
+                khoảng {calls} lần gọi API (mỗi lần {pack} câu gốc)
               </span>
             ) : (
               <>
@@ -580,7 +582,7 @@ export default function BulkVariantPage() {
                 <span className="muted small">
                   {codes.length} câu gốc × {per} ={" "}
                   <b>{codes.length * per} biến thể</b>, khoảng {calls} lần gọi
-                  Claude (mỗi lần {pack} câu gốc)
+                  API (mỗi lần {pack} câu gốc)
                 </span>
               </>
             )}
@@ -595,20 +597,21 @@ export default function BulkVariantPage() {
             />
           </label>
           <div className="toolbar">
+            <ModelSelect models={cur?.models} fallback={cur?.model} />
             <button
               className="primary"
               disabled={busy || !codes.length || !cur?.api}
               onClick={generate}
             >
-              Sinh bằng Claude ({calls} lần gọi)
+              Sinh bằng {aiName} ({calls} lần gọi)
             </button>
             <button disabled={busy || !codes.length} onClick={getPrompts}>
-              Lấy prompt để tự dán vào Claude
+              Lấy prompt để tự dán vào AI
             </button>
             {cur && !cur.api && (
               <span className="muted small">
-                Máy chủ chưa có ANTHROPIC_API_KEY nên chưa sinh trực tiếp được;
-                dùng cách lấy prompt.
+                Máy chủ chưa có khoá API (Claude, Gemini hoặc DeepSeek) nên chưa
+                sinh trực tiếp được; dùng cách lấy prompt.
               </span>
             )}
           </div>
@@ -619,7 +622,7 @@ export default function BulkVariantPage() {
         <div className="alert ok">
           {pending ? (
             <>
-              Đã xếp {saved.length} lần sinh vào hàng đợi, Claude soạn lần lượt.
+              Đã xếp {saved.length} lần sinh vào hàng đợi, {aiName} soạn lần lượt.
               Xem tiến độ ở <Link to="/sinh">Các lần sinh</Link>.
             </>
           ) : (
@@ -652,7 +655,7 @@ export default function BulkVariantPage() {
               </div>
               <div className="manual-step">
                 <b>1.</b> Chép prompt này, dán vào một cuộc trò chuyện mới với
-                Claude.{" "}
+                AI (Claude, Gemini, DeepSeek…).{" "}
                 <button onClick={copy}>
                   {copied ? "Đã chép" : "Chép prompt"}
                 </button>
@@ -664,7 +667,7 @@ export default function BulkVariantPage() {
                 value={part!.combined}
               />
               <div className="manual-step">
-                <b>2.</b> Dán toàn bộ câu trả lời của Claude vào đây rồi bấm
+                <b>2.</b> Dán toàn bộ câu trả lời của AI vào đây rồi bấm
                 Kiểm tra. Mỗi biến thể được xếp về câu gốc theo dòng{" "}
                 <code>@bienthe</code>.
               </div>

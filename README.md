@@ -23,8 +23,11 @@ docker compose exec app nhd import examples/vecto-khong-gian.tex
 docker compose exec app nhd build examples/de-vecto.toml    # PDF ra thư mục ./out
 ```
 
-Để sinh câu hỏi trực tiếp bằng Claude, tạo file `.env` cạnh `docker-compose.yml` với dòng
-`ANTHROPIC_API_KEY=...` rồi chạy lại `docker compose up -d`.
+Để AI sinh câu hỏi / lý thuyết trực tiếp, tạo file `.env` cạnh `docker-compose.yml` với một hoặc nhiều dòng
+`ANTHROPIC_API_KEY=...` (Claude), `GEMINI_API_KEY=...` (Gemini), `DEEPSEEK_API_KEY=...` (DeepSeek) rồi chạy lại
+`docker compose up -d`. Hãng nào có khoá thì hiện trong ô **Mô hình** ở trang sinh câu, sinh biến thể và soạn lý
+thuyết. Đổi danh sách mô hình bằng `NHD_GEMINI_MODELS`, `NHD_DEEPSEEK_MODELS` (mã cách nhau bằng dấu phẩy),
+mô hình mặc định bằng `NHD_MODEL`.
 
 ## Đăng nhập và phân quyền
 

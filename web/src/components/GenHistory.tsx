@@ -128,7 +128,7 @@ function BatchTable({ batches, showTopic = false }: { batches: GenBatch[]; showT
             </td>
             <td>
               {b.username ?? <span className="muted">—</span>}
-              <div className="muted small">{b.mode === "api" ? "Claude API" : "Dán tay"}</div>
+              <div className="muted small">{b.mode === "api" ? b.model ?? "API" : "Dán tay"}</div>
             </td>
             <td>
               <span className={`badge ${b.status === "done" ? "approved" : b.status === "failed" ? "state-error" : "draft"}`}>

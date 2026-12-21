@@ -13,6 +13,8 @@ Quy trình:
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import logging
 import os
 import random
@@ -28,7 +30,7 @@ from typing import Callable
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import bank, figures, kiemtra
+from . import bank, figures, kiemtra, llm
 from . import params as params_mod
 from .models import (
     BuildStatus,
@@ -1156,7 +1158,7 @@ def create_batch(session: Session, params: dict, mode: str, output: str | None =
         import_batch(session, batch, output)
     else:
         if not api_available():
-            raise GenError("máy chủ chưa có ANTHROPIC_API_KEY, hãy dùng cách chép prompt")
+            raise GenError(NO_KEY)
         session.commit()
     return batch
 
@@ -1286,18 +1288,42 @@ def create_group(session: Session, rows: list[dict], mode: str, output: str | No
 # ---------- Gọi Claude API ----------
 
 
+# Mô hình chọn cho yêu cầu đang xử lý (trang sinh có ô chọn mô hình); không chọn thì dùng mặc định
+_MODEL: contextvars.ContextVar[str | None] = contextvars.ContextVar("nhd_model", default=None)
+
+
+@contextlib.contextmanager
+def using_model(model: str | None):
+    """Các lần sinh tạo trong khối này dùng `model` (Claude, Gemini hoặc DeepSeek)."""
+    if model:
+        if model not in [m.id for m in llm.all_models()]:
+            raise GenError(f"không có mô hình {model}")
+        if not llm.has_key(llm.provider_of(model)):
+            raise GenError(f"máy chủ chưa có khoá API của {llm.PROVIDERS[llm.provider_of(model)]}")
+    token = _MODEL.set(model)
+    try:
+        yield
+    finally:
+        _MODEL.reset(token)
+
+
 def model_name() -> str:
-    return os.environ.get("NHD_MODEL", DEFAULT_MODEL)
+    return _MODEL.get() or llm.default_model()
 
 
 def api_available() -> bool:
-    if CALLER is not call_claude:  # đã thay bằng hàm giả lập (kiểm thử)
+    if CALLER is not call_model:  # đã thay bằng hàm giả lập (kiểm thử)
         return True
-    try:
-        import anthropic  # noqa: F401
-    except ImportError:
-        return False
-    return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+    return llm.has_key(llm.provider_of(model_name()))
+
+
+def model_options() -> list[dict]:
+    """Các mô hình có khoá API trên máy chủ, cho ô chọn mô hình ở trang sinh."""
+    return [{"id": m.id, "provider": m.provider, "label": m.label} for m in llm.available_models()]
+
+
+NO_KEY = ("máy chủ chưa có khoá API (ANTHROPIC_API_KEY, GEMINI_API_KEY hoặc DEEPSEEK_API_KEY), "
+          "hãy dùng cách chép prompt")
 
 
 def call_claude(system: str, user: str, model: str) -> tuple[str, dict]:
@@ -1347,8 +1373,21 @@ def call_claude(system: str, user: str, model: str) -> tuple[str, dict]:
     return text, usage
 
 
+def call_model(system: str, user: str, model: str) -> tuple[str, dict]:
+    """Gọi đúng hãng theo mã mô hình."""
+    provider = llm.provider_of(model)
+    if provider == "claude":
+        return call_claude(system, user, model)
+    if not llm.has_key(provider):
+        raise GenError(f"máy chủ chưa có khoá API của {llm.PROVIDERS[provider]}")
+    try:
+        return (llm.call_gemini if provider == "gemini" else llm.call_deepseek)(system, user, model)
+    except llm.LLMError as e:
+        raise GenError(str(e)) from e
+
+
 # Hàm gọi mô hình; kiểm thử thay bằng hàm giả lập
-CALLER: Callable[[str, str, str], tuple[str, dict]] = call_claude
+CALLER: Callable[[str, str, str], tuple[str, dict]] = call_model
 
 
 def run_batch(session: Session, batch: GenerationBatch) -> None:

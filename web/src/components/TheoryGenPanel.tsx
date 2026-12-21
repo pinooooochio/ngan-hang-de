@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { api, type TheoryBlock, type TheoryGenBatch, type TheoryParsed, type TheoryTopicInfo } from "../api";
+import { api, type AiModel, type TheoryBlock, type TheoryGenBatch, type TheoryParsed, type TheoryTopicInfo } from "../api";
 import TheoryBlocks from "./TheoryBlocks";
+import ModelSelect, { useModelName } from "./ModelSelect";
 
-const STATUS = { pending: "Đang chờ", running: "Claude đang soạn…", done: "Xong", failed: "Lỗi" };
+const STATUS = { pending: "Đang chờ", running: "AI đang soạn…", done: "Xong", failed: "Lỗi" };
 
 /** Danh sách các lần Claude soạn lý thuyết; tự cập nhật khi còn lần đang chạy. */
 export function TheoryGenList({ path, onDone, refresh = 0 }: { path?: string; onDone?: () => void; refresh?: number }) {
@@ -39,7 +40,7 @@ export function TheoryGenList({ path, onDone, refresh = 0 }: { path?: string; on
   return (
     <details className="log-box" open={running}>
       <summary>
-        Các lần Claude soạn ({rows.length}){running && <span className="muted small"> · đang chạy</span>}
+        Các lần AI soạn ({rows.length}){running && <span className="muted small"> · đang chạy</span>}
       </summary>
       <table className="small">
         <tbody>
@@ -97,9 +98,14 @@ export default function TheoryGenPanel({ topic, blocks, onClose, onSaved }: Prop
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [models, setModels] = useState<{ list: AiModel[]; def: string } | null>(null);
+  const aiName = useModelName(models?.list, models?.def);
 
   useEffect(() => {
-    api.theoryGenList(topic.path).then((r) => setApiOk(r.api)).catch(() => setApiOk(false));
+    api
+      .theoryGenList(topic.path)
+      .then((r) => (setApiOk(r.api), setModels({ list: r.models, def: r.model })))
+      .catch(() => setApiOk(false));
   }, [topic.path]);
 
   const body = { paths: [topic.path], general, dang: [...dang], examples, note };
@@ -128,7 +134,7 @@ export default function TheoryGenPanel({ topic, blocks, onClose, onSaved }: Prop
   const sendApi = () =>
     run(async () => {
       await api.theoryGen({ ...body, mode: "api" });
-      onSaved("Đã gửi Claude soạn. Lý thuyết mới sẽ hiện ở dạng nháp khi xong (thường 1–3 phút).");
+      onSaved(`Đã gửi ${aiName} soạn. Lý thuyết mới sẽ hiện ở dạng nháp khi xong (thường 1–3 phút).`);
     });
 
   const getPrompt = () =>
@@ -164,7 +170,7 @@ export default function TheoryGenPanel({ topic, blocks, onClose, onSaved }: Prop
   return (
     <div className="card theory-gen">
       <div className="toolbar">
-        <b>Claude soạn lý thuyết</b>
+        <b>AI soạn lý thuyết</b>
         <span className="spacer" />
         <button className="link" onClick={onClose}>
           Đóng
@@ -201,14 +207,15 @@ export default function TheoryGenPanel({ topic, blocks, onClose, onSaved }: Prop
         />
       </div>
       <p className="hint">
-        Claude chỉ thêm khối mới vào sau phần đã có (không sửa phần đã có), các khối mới ở dạng nháp để bạn sửa và
+        AI chỉ thêm khối mới vào sau phần đã có (không sửa phần đã có), các khối mới ở dạng nháp để bạn sửa và
         duyệt.
       </p>
       {error && <div className="alert error">{error}</div>}
       <div className="toolbar">
+        {apiOk && <ModelSelect models={models?.list} fallback={models?.def} />}
         {apiOk && (
           <button className="primary" disabled={busy || nothing} onClick={sendApi}>
-            Gửi Claude soạn
+            Gửi {aiName} soạn
           </button>
         )}
         <button disabled={busy || nothing} onClick={getPrompt}>
@@ -219,14 +226,14 @@ export default function TheoryGenPanel({ topic, blocks, onClose, onSaved }: Prop
       {prompt && (
         <div className="theory-gen-manual">
           <div className="toolbar small">
-            <b>1. Chép prompt, dán vào Claude</b>
+            <b>1. Chép prompt, dán vào AI (Claude, Gemini, DeepSeek…)</b>
             <button className="small" onClick={copy}>
               {copied ? "Đã chép" : "Chép prompt"}
             </button>
           </div>
           <textarea readOnly rows={6} value={prompt} />
           <div className="toolbar small">
-            <b>2. Dán kết quả Claude trả lời</b>
+            <b>2. Dán kết quả AI trả lời</b>
           </div>
           <textarea
             rows={8}

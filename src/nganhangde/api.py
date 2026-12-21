@@ -425,6 +425,7 @@ class GenMultiCheckIn(GenRowsIn):
 
 class GenMultiIn(GenRowsIn):
     mode: str = Field("api", pattern="^(api|manual)$")
+    model: str | None = Field(None, max_length=100)  # mô hình AI (Claude / Gemini / DeepSeek), trống = mặc định
     output: str | None = None
     group_id: str | None = None  # dán tay nhiều phần: phần sau gộp vào đợt của phần trước
 
@@ -444,6 +445,7 @@ class VariantRunIn(BaseModel):
     per: int = Field(5, ge=1, le=aigen.MAX_PER)
     notes: str | None = None
     mode: str = Field("api", pattern="^(api|manual)$")
+    model: str | None = Field(None, max_length=100)  # mô hình AI (Claude / Gemini / DeepSeek), trống = mặc định
     output: str | None = None
     group_id: str | None = None
     param: bool = False  # chuyển các câu gốc thành câu tham số (mỗi câu một mẫu)
@@ -452,6 +454,7 @@ class VariantRunIn(BaseModel):
 class GenBatchIn(BaseModel):
     params: GenParamsIn
     mode: str = Field("api", pattern="^(api|manual)$")
+    model: str | None = Field(None, max_length=100)  # mô hình AI (Claude / Gemini / DeepSeek), trống = mặc định
     output: str | None = None
 
 
@@ -580,6 +583,7 @@ class TheoryGenIn(BaseModel):
     examples: int = Field(2, ge=0, le=4)
     note: str = ""
     mode: str = Field("api", pattern="^(api|manual)$")
+    model: str | None = Field(None, max_length=100)  # mô hình AI (Claude / Gemini / DeepSeek), trống = mặc định
     output: str | None = None
 
 
@@ -1960,7 +1964,7 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
 
     @app.get("/api/gen/curriculum", dependencies=[STAFF])
     def gen_curriculum():
-        return {"grades": aigen.load_curriculum(), "api": aigen.api_available(), "model": aigen.model_name(),
+        return {"grades": aigen.load_curriculum(), "api": aigen.api_available(), "model": aigen.model_name(), "models": aigen.model_options(),
                 "max_count": aigen.MAX_COUNT, "max_total": aigen.MAX_TOTAL,
                 "max_prompt": aigen.MAX_PROMPT}
 
@@ -2009,8 +2013,9 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
     def gen_create_multi(body: GenMultiIn, user: User = STAFF, session: Session = S):
         """Một đợt sinh nhiều ô: mỗi ô một lần sinh, chung mã đợt."""
         try:
-            batches = aigen.create_group(session, rows_of(body), body.mode, body.output,
-                                         user_id=user.id, username=user.username, group_id=body.group_id)
+            with aigen.using_model(body.model if body.mode == "api" else None):
+                batches = aigen.create_group(session, rows_of(body), body.mode, body.output,
+                                             user_id=user.id, username=user.username, group_id=body.group_id)
         except aigen.GenError as e:
             session.rollback()
             raise HTTPException(422, str(e))
@@ -2094,9 +2099,10 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         """Đợt sinh biến thể: mỗi gói câu gốc một lần sinh, chung mã đợt."""
         notes = (body.notes or "").strip() or None
         try:
-            batches = aigen.create_variant_group(session, body.codes, body.per, body.mode, body.output,
-                                                 user_id=user.id, username=user.username, group_id=body.group_id,
-                                                 notes=notes, param=body.param)
+            with aigen.using_model(body.model if body.mode == "api" else None):
+                batches = aigen.create_variant_group(session, body.codes, body.per, body.mode, body.output,
+                                                     user_id=user.id, username=user.username, group_id=body.group_id,
+                                                     notes=notes, param=body.param)
         except aigen.GenError as e:
             session.rollback()
             raise HTTPException(422, str(e))
@@ -2105,8 +2111,9 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
     @app.post("/api/gen/batches", status_code=201)
     def gen_create(body: GenBatchIn, user: User = STAFF, session: Session = S):
         try:
-            batch = aigen.create_batch(session, body.params.model_dump(mode="json"), body.mode, body.output,
-                                       user_id=user.id, username=user.username)
+            with aigen.using_model(body.model if body.mode == "api" else None):
+                batch = aigen.create_batch(session, body.params.model_dump(mode="json"), body.mode, body.output,
+                                           user_id=user.id, username=user.username)
         except aigen.GenError as e:
             session.rollback()
             raise HTTPException(422, str(e))
@@ -2160,8 +2167,9 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
             raise HTTPException(422, f"mỗi đợt tối đa {theorygen.MAX_TOPICS} chủ đề")
         group = f"T{datetime.now():%y%m%d%H%M%S}" if len(rows) > 1 else None
         try:
-            batches = [theorygen.create(session, r, body.mode, body.output, user_id=user.id, username=user.username,
-                                        group_id=group) for r in rows]
+            with aigen.using_model(body.model if body.mode == "api" else None):
+                batches = [theorygen.create(session, r, body.mode, body.output, user_id=user.id,
+                                            username=user.username, group_id=group) for r in rows]
         except aigen.GenError as e:
             session.rollback()
             raise HTTPException(422, str(e))
@@ -2169,7 +2177,7 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
 
     @app.get("/api/theory/gen", dependencies=[STAFF])
     def theory_gen_list(path: str | None = None, session: Session = S):
-        return {"api": aigen.api_available(), "model": aigen.model_name(),
+        return {"api": aigen.api_available(), "model": aigen.model_name(), "models": aigen.model_options(),
                 "batches": [theory_batch_json(b) for b in theorygen.batches(session, path)]}
 
     @app.get("/api/theory/gen/{batch_id}", dependencies=[STAFF])
