@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import logging
 import io
 import random
@@ -3002,6 +3003,23 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
                             me.username)
         names = name_maps(session)
         return [invoice_json(session, inv, 0, names) for inv in made]
+
+    @app.get("/api/billing/stats", dependencies=[ADMIN])
+    def billing_stats(start: date, end: date, session: Session = S):
+        if end < start or (end - start).days > 3700:
+            raise HTTPException(422, "khoảng ngày không hợp lệ")
+        out = billing.stats(session, start, end)
+        session.commit()  # có thể vừa sinh thêm buổi theo lịch
+        return out
+
+    @app.get("/api/billing/export.csv", dependencies=[ADMIN])
+    def billing_export(start: date, end: date, kind: Literal["thu", "phieu"] = "thu", session: Session = S):
+        """CSV (UTF-8 có BOM, dấu phẩy) mở thẳng bằng Excel: sổ thu tiền hoặc danh sách phiếu thu."""
+        rows = (billing.payments_csv_rows if kind == "thu" else billing.invoices_csv_rows)(session, start, end)
+        buf = io.StringIO()
+        csv.writer(buf).writerows(rows)
+        name = f"{'so-thu-tien' if kind == 'thu' else 'phieu-thu'}-{start:%Y%m%d}-{end:%Y%m%d}.csv"
+        return Response("\ufeff" + buf.getvalue(), media_type="text/csv; charset=utf-8", headers=attachment(name))
 
     @app.get("/api/invoices", dependencies=[ADMIN])
     def list_invoices(class_id: int | None = None, student_id: int | None = None, status: str | None = None,

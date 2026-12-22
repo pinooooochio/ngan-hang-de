@@ -236,3 +236,127 @@ def message(cls: ClassRoom, student: Student, inv: Invoice, items: list[InvoiceI
         lines.append(f"Đã thu: {fmt_money(paid)}. Còn lại: {fmt_money(max(0, total - paid))}.")
     lines.append("Cảm ơn phụ huynh.")
     return "\n".join(lines)
+
+
+# ---------- Thống kê ----------
+
+
+def stats(session: Session, start: date, end: date) -> dict:
+    """Thống kê thu tiền trong khoảng ngày [start, end]:
+    - học phí phát sinh: tiền các buổi (tháng) đã dạy có tính tiền, theo ngày của buổi, dù đã lập phiếu hay chưa;
+    - đã thu: các lần thu có ngày thu trong khoảng;
+    - còn nợ trên phiếu và tiền buổi đã dạy chưa lập phiếu: tính đến hôm nay, không theo khoảng ngày."""
+    today = classes.today()
+    in_range = lambda d: start <= d <= end  # noqa: E731
+    cls_list = list(session.scalars(select(ClassRoom).order_by(ClassRoom.archived, ClassRoom.name)))
+    invoices = list(session.scalars(select(Invoice)))
+    paid = paid_map(session, [i.id for i in invoices])
+    payments = list(session.scalars(select(Payment).where(Payment.paid_on >= start, Payment.paid_on <= end)))
+    inv_by_id = {i.id: i for i in invoices}
+    names = dict(session.execute(select(Student.id, Student.name)).all())
+
+    months: dict[str, dict] = {}
+
+    def month(key: str) -> dict:
+        return months.setdefault(key, {"month": key, "incurred": 0, "paid": 0, "discount": 0})
+
+    d = date(start.year, start.month, 1)
+    while d <= end:
+        month(month_key(d))
+        d = date(d.year + (d.month == 12), d.month % 12 + 1, 1)
+
+    by_class = {}
+    for c in cls_list:
+        by_class[c.id] = {"id": c.id, "name": c.name, "color": c.color, "archived": c.archived, "fee_mode": c.fee_mode,
+                          "n_members": len(classes.members_on(classes.members(session, c.id), today)),
+                          "taught": 0, "incurred": 0, "invoiced": 0, "paid": 0, "owe": 0, "unbilled": 0}
+    # buổi đã dạy trong khoảng
+    for s in session.scalars(select(ClassSession).where(
+            ClassSession.cancelled.is_(False), ClassSession.day >= start, ClassSession.day <= min(end, today))):
+        if s.class_id in by_class and classes.is_past(s):
+            by_class[s.class_id]["taught"] += 1
+    # tiền đã lập phiếu (theo ngày buổi) + tiền chưa lập phiếu
+    for x in session.scalars(select(InvoiceItem)):
+        if in_range(x.day) and x.class_id in by_class:
+            by_class[x.class_id]["incurred"] += x.price
+            month(month_key(x.day))["incurred"] += x.price
+    unbilled_total = 0
+    for c in cls_list:
+        if not classes.prices(session, c.id):
+            continue
+        rows, _ = compute(session, c, "all")
+        for r in rows:
+            for x in r.lines:
+                by_class[c.id]["unbilled"] += x.price
+                unbilled_total += x.price
+                if in_range(x.day):
+                    by_class[c.id]["incurred"] += x.price
+                    month(month_key(x.day))["incurred"] += x.price
+    debts = []
+    owe_total = 0
+    for i in invoices:
+        total = i.amount - i.discount
+        left = max(0, total - paid.get(i.id, 0))
+        b = by_class.get(i.class_id)
+        if b is not None:
+            b["owe"] += left
+            if in_range(i.to_date):
+                b["invoiced"] += total
+        if in_range(i.to_date):
+            month(month_key(i.to_date))["discount"] += i.discount
+        owe_total += left
+        if left:
+            debts.append({"invoice_id": i.id, "code": f"PT-{i.id:04d}", "student_id": i.student_id,
+                          "student_name": names.get(i.student_id), "class_id": i.class_id,
+                          "class_name": b["name"] if b else None, "from_date": i.from_date.isoformat(),
+                          "to_date": i.to_date.isoformat(), "left": left, "total": total,
+                          "days": (today - i.created_at.date()).days})
+    paid_total = 0
+    for p in payments:
+        paid_total += p.amount
+        month(month_key(p.paid_on))["paid"] += p.amount
+        i = inv_by_id.get(p.invoice_id)
+        if i is not None and i.class_id in by_class:
+            by_class[i.class_id]["paid"] += p.amount
+    debts.sort(key=lambda x: (-x["left"], x["student_name"] or ""))
+    return {
+        "start": start.isoformat(), "end": end.isoformat(),
+        "paid": paid_total, "owe": owe_total, "unbilled": unbilled_total,
+        "incurred": sum(m["incurred"] for m in months.values() if start <= month_range(m["month"])[1] and month_range(m["month"])[0] <= end),
+        "taught": sum(b["taught"] for b in by_class.values()),
+        "months": sorted((m for m in months.values()), key=lambda m: m["month"]),
+        "classes": [b for b in by_class.values() if not b["archived"] or any(b[k] for k in ("incurred", "paid", "owe"))],
+        "debts": debts,
+    }
+
+
+def payments_csv_rows(session: Session, start: date, end: date) -> list[list]:
+    """Sổ thu tiền: mỗi lần thu một dòng."""
+    names = dict(session.execute(select(Student.id, Student.name)).all())
+    cnames = dict(session.execute(select(ClassRoom.id, ClassRoom.name)).all())
+    out = [["Ngày thu", "Mã phiếu", "Học viên", "Lớp", "Kỳ học phí", "Số tiền", "Hình thức", "Ghi chú", "Người ghi"]]
+    q = (select(Payment, Invoice).join(Invoice, Invoice.id == Payment.invoice_id)
+         .where(Payment.paid_on >= start, Payment.paid_on <= end).order_by(Payment.paid_on, Payment.id))
+    for p, i in session.execute(q):
+        out.append([p.paid_on.strftime("%d/%m/%Y"), f"PT-{i.id:04d}", names.get(i.student_id), cnames.get(i.class_id),
+                    f"{i.from_date:%d/%m/%Y} - {i.to_date:%d/%m/%Y}", p.amount, p.method, p.note or "", p.created_by or ""])
+    return out
+
+
+def invoices_csv_rows(session: Session, start: date, end: date) -> list[list]:
+    """Danh sách phiếu thu lập trong khoảng ngày (theo ngày lập)."""
+    names = dict(session.execute(select(Student.id, Student.name)).all())
+    cnames = dict(session.execute(select(ClassRoom.id, ClassRoom.name)).all())
+    invs = [i for i in session.scalars(select(Invoice).order_by(Invoice.created_at, Invoice.id))
+            if start <= i.created_at.date() <= end]
+    paid = paid_map(session, [i.id for i in invs])
+    out = [["Mã phiếu", "Ngày lập", "Học viên", "Lớp", "Từ ngày", "Đến ngày", "Số buổi/tháng", "Tiền học", "Giảm trừ",
+            "Phải thu", "Đã thu", "Còn lại", "Trạng thái", "Ghi chú"]]
+    for i in invs:
+        n = session.scalar(select(func.count()).select_from(InvoiceItem).where(InvoiceItem.invoice_id == i.id))
+        total = i.amount - i.discount
+        got = paid.get(i.id, 0)
+        out.append([f"PT-{i.id:04d}", i.created_at.strftime("%d/%m/%Y"), names.get(i.student_id), cnames.get(i.class_id),
+                    i.from_date.strftime("%d/%m/%Y"), i.to_date.strftime("%d/%m/%Y"), n, i.amount, i.discount, total, got,
+                    max(0, total - got), STATUS_NAMES[status(total, got)], i.note or ""])
+    return out
