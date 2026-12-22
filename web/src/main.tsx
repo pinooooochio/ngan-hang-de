@@ -39,6 +39,10 @@ import TheoryTopicPage from "./pages/TheoryTopicPage";
 import TopicDocNewPage from "./pages/TopicDocNewPage";
 import TopicDocPage, { TopicDocListPage } from "./pages/TopicDocPage";
 import UsersPage from "./pages/UsersPage";
+import ClassCalendarPage from "./pages/ClassCalendarPage";
+import ClassEditPage from "./pages/ClassEditPage";
+import ClassListPage from "./pages/ClassListPage";
+import StudentsPage from "./pages/StudentsPage";
 import { SubjectProvider } from "./subject";
 import "./styles.css";
 
@@ -74,6 +78,10 @@ function Guarded() {
         <Route path="/luyen" element={<PracticeHomePage />} />
         <Route path="/luyen/ket-qua" element={<PracticeResultsPage />} />
         <Route path="/luyen/:id" element={<AttemptPage />} />
+        <Route path="/lop" element={<ClassCalendarPage />} />
+        <Route path="/lop/ds" element={<ClassListPage />} />
+        <Route path="/lop/ds/:id" element={<ClassEditPage />} />
+        <Route path="/lop/hoc-vien" element={<StudentsPage />} />
         <Route path="/tai-khoan" element={<AccountPage />} />
         <Route path="/cai-dat" element={<SettingsPage />} />
         <Route path="/cai-dat/ai" element={<AiSettingsPage />} />

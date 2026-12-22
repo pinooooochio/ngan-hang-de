@@ -12,7 +12,7 @@ import zipfile
 import zlib
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from . import aigen, llm, chuyende, folders, overview, params, theory, theorygen, auth, backup, bank, builds, figures, generator, practice, render, serialize, subjects
+from . import aigen, classes, llm, chuyende, folders, overview, params, theory, theorygen, auth, backup, bank, builds, figures, generator, practice, render, serialize, subjects
 from .compile import compile_tex, latex_available
 from .db import get_url, upgrade_schema
 from .models import (
@@ -47,6 +47,11 @@ from .models import (
     Role,
     Setting,
     AiConfig,
+    Attendance,
+    ClassMember,
+    ClassRoom,
+    ClassSession,
+    Student,
     Status,
     TheoryLog,
     TopicDoc,
@@ -615,6 +620,98 @@ class TopicDocIn(BaseModel):
 class DecisionIn(BaseModel):
     status: str = Field(pattern="^(approved|rejected)$")
     note: str | None = None
+
+# ---------- Lớp học ----------
+
+
+class SlotIn(BaseModel):
+    wd: int
+    start: str
+    end: str
+
+
+class ClassIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    mon: str | None = None
+    color: str = "#1f5fbf"
+    schedule: list[SlotIn] = []
+    start_date: date
+    end_date: date | None = None
+    fee_mode: Literal["buoi", "thang"] = "buoi"
+    price: int = Field(0, ge=0)
+    absent_charge: bool = True
+    note: str | None = None
+
+
+class ClassUpdateIn(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=200)
+    mon: str | None = None
+    color: str | None = None
+    schedule: list[SlotIn] | None = None
+    start_date: date | None = None
+    end_date: date | None = None
+    fee_mode: Literal["buoi", "thang"] | None = None
+    absent_charge: bool | None = None
+    note: str | None = None
+    archived: bool | None = None
+    # đổi lịch cố định áp dụng từ ngày này (mặc định hôm nay); các buổi trước giữ nguyên
+    apply_from: date | None = None
+
+
+class PriceIn(BaseModel):
+    price: int = Field(ge=0)
+    from_date: date
+
+
+class StudentIn(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    phone: str | None = None
+    parent_name: str | None = None
+    parent_phone: str | None = None
+    note: str | None = None
+    user_id: int | None = None
+
+
+class StudentUpdateIn(BaseModel):
+    name: str | None = Field(None, min_length=1, max_length=200)
+    phone: str | None = None
+    parent_name: str | None = None
+    parent_phone: str | None = None
+    note: str | None = None
+    user_id: int | None = None
+
+
+class MemberIn(BaseModel):
+    student_id: int | None = None
+    student: StudentIn | None = None  # học viên mới
+    joined: date | None = None
+
+
+class MemberUpdateIn(BaseModel):
+    joined: date | None = None
+    left_on: date | None = None
+
+
+class SessionIn(BaseModel):
+    day: date
+    time_start: str
+    time_end: str
+    note: str | None = None
+
+
+class SessionUpdateIn(BaseModel):
+    day: date | None = None
+    time_start: str | None = None
+    time_end: str | None = None
+    note: str | None = None
+    homework: str | None = None
+    cancelled: bool | None = None
+    cancel_reason: str | None = None
+
+
+class AttendanceIn(BaseModel):
+    # mã học viên -> "co" | "phep" | "vang"; null: bỏ điểm danh (về mặc định có mặt)
+    items: dict[int, Literal["co", "phep", "vang"] | None]
 
 
 def user_json(u: User) -> dict:
@@ -2432,6 +2529,353 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
             parts += [question_to_ex(q), ""]
         name = f"ngan-hang-cau-hoi-{datetime.now():%Y%m%d}.tex"
         return Response("\n".join(parts), media_type="text/plain; charset=utf-8", headers=attachment(name))
+
+    # ---------- Lớp học: lịch, học viên, điểm danh ----------
+    # Admin quản lý lớp, học viên, học phí; Soạn đề xem lịch, ghi nội dung buổi, điểm danh, báo nghỉ, học bù.
+
+    def class_call(session: Session, fn, *args, **kw):
+        try:
+            out = fn(*args, **kw)
+        except classes.ClassError as e:
+            session.rollback()
+            raise HTTPException(422, str(e))
+        session.commit()
+        return out
+
+    def load_class(session: Session, class_id: int) -> ClassRoom:
+        cls = session.get(ClassRoom, class_id)
+        if cls is None:
+            raise HTTPException(404, f"không có lớp #{class_id}")
+        return cls
+
+    def load_csession(session: Session, sid: int) -> ClassSession:
+        s = session.get(ClassSession, sid)
+        if s is None:
+            raise HTTPException(404, f"không có buổi học #{sid}")
+        return s
+
+    def load_student(session: Session, sid: int) -> Student:
+        st = session.get(Student, sid)
+        if st is None:
+            raise HTTPException(404, f"không có học viên #{sid}")
+        return st
+
+    def student_json(st: Student, admin: bool) -> dict:
+        data = {"id": st.id, "name": st.name}
+        if admin:
+            data.update(phone=st.phone, parent_name=st.parent_name, parent_phone=st.parent_phone, note=st.note,
+                        user_id=st.user_id)
+        return data
+
+    def class_json(session: Session, cls: ClassRoom, admin: bool, full: bool = False) -> dict:
+        mem = classes.members(session, cls.id)
+        now = classes.today()
+        data = {
+            "id": cls.id, "name": cls.name, "mon": cls.mon, "color": cls.color, "schedule": cls.schedule or [],
+            "schedule_text": classes.schedule_text(cls.schedule or []),
+            "start_date": cls.start_date.isoformat(), "end_date": cls.end_date.isoformat() if cls.end_date else None,
+            "archived": cls.archived, "note": cls.note,
+            "n_members": len(classes.members_on(mem, now)),
+        }
+        if admin:
+            pr = classes.prices(session, cls.id)
+            data.update(fee_mode=cls.fee_mode, absent_charge=cls.absent_charge, price=classes.price_on(pr, now),
+                        prices=[{"id": p.id, "from_date": p.from_date.isoformat(), "price": p.price} for p in pr])
+        if full:
+            data["members"] = [{"id": m.id, "joined": m.joined.isoformat(),
+                                "left_on": m.left_on.isoformat() if m.left_on else None,
+                                "active": m.joined <= now and (m.left_on is None or m.left_on >= now),
+                                "student": student_json(st, admin)} for m, st in mem]
+        return data
+
+    def csession_json(s: ClassSession, att: dict[int, str] | None = None, n_members: int | None = None) -> dict:
+        data = {
+            "id": s.id, "class_id": s.class_id, "day": s.day.isoformat(), "time_start": s.time_start,
+            "time_end": s.time_end, "extra": s.slot_date is None,
+            "moved": s.slot_date is not None and (s.slot_date != s.day or s.slot_start != s.time_start),
+            "slot_date": s.slot_date.isoformat() if s.slot_date else None,
+            "cancelled": s.cancelled, "cancel_reason": s.cancel_reason, "note": s.note, "homework": s.homework,
+            "past": classes.is_past(s), "updated_by": s.updated_by,
+            "updated_at": s.updated_at.isoformat(timespec="seconds") if s.updated_at else None,
+        }
+        if att is not None:
+            data["absent"] = {"phep": sum(v == "phep" for v in att.values()),
+                              "vang": sum(v == "vang" for v in att.values())}
+            data["n_members"] = n_members
+        return data
+
+    @app.get("/api/classes")
+    def list_classes(archived: bool = False, me: User = STAFF, session: Session = S):
+        q = select(ClassRoom).order_by(ClassRoom.archived, ClassRoom.name)
+        if not archived:
+            q = q.where(ClassRoom.archived.is_(False))
+        return [class_json(session, c, me.role == Role.ADMIN) for c in session.scalars(q)]
+
+    @app.post("/api/classes", status_code=201)
+    def create_class(body: ClassIn, me: User = ADMIN, session: Session = S):
+        def make():
+            if body.end_date and body.end_date < body.start_date:
+                raise classes.ClassError("ngày kết thúc phải sau ngày bắt đầu")
+            cls = ClassRoom(name=body.name.strip(), mon=body.mon, color=body.color,
+                            schedule=classes.clean_schedule([s.model_dump() for s in body.schedule]),
+                            start_date=body.start_date, end_date=body.end_date, fee_mode=body.fee_mode,
+                            absent_charge=body.absent_charge, note=body.note)
+            session.add(cls)
+            session.flush()
+            classes.set_price(session, cls, body.price, body.start_date)
+            return cls
+
+        cls = class_call(session, make)
+        return class_json(session, cls, True, full=True)
+
+    @app.get("/api/classes/{class_id}")
+    def get_class(class_id: int, me: User = STAFF, session: Session = S):
+        return class_json(session, load_class(session, class_id), me.role == Role.ADMIN, full=True)
+
+    @app.put("/api/classes/{class_id}")
+    def update_class(class_id: int, body: ClassUpdateIn, me: User = ADMIN, session: Session = S):
+        cls = load_class(session, class_id)
+        fields = body.model_fields_set
+
+        def upd():
+            old_start = cls.start_date
+            for k in ("name", "mon", "color", "fee_mode", "absent_charge", "note", "archived"):
+                if k in fields and (getattr(body, k) is not None or k in ("mon", "note")):
+                    setattr(cls, k, getattr(body, k).strip() if k == "name" else getattr(body, k))
+            lich = False
+            if "schedule" in fields and body.schedule is not None:
+                cls.schedule = classes.clean_schedule([s.model_dump() for s in body.schedule])
+                lich = True
+            if "start_date" in fields and body.start_date is not None and body.start_date != cls.start_date:
+                cls.start_date = body.start_date
+                lich = True
+            if "end_date" in fields and body.end_date != cls.end_date:
+                cls.end_date = body.end_date
+                lich = True
+            if cls.end_date and cls.end_date < cls.start_date:
+                raise classes.ClassError("ngày kết thúc phải sau ngày bắt đầu")
+            removed = 0
+            if lich:
+                removed = classes.reschedule(session, cls, body.apply_from or classes.today(), old_start)
+            return removed
+
+        removed = class_call(session, upd)
+        return {**class_json(session, cls, True, full=True), "removed_sessions": removed}
+
+    @app.delete("/api/classes/{class_id}", dependencies=[ADMIN])
+    def delete_class(class_id: int, session: Session = S):
+        class_call(session, classes.delete_class, session, load_class(session, class_id))
+        return {"deleted": class_id}
+
+    @app.post("/api/classes/{class_id}/prices", dependencies=[ADMIN])
+    def add_price(class_id: int, body: PriceIn, session: Session = S):
+        cls = load_class(session, class_id)
+        class_call(session, classes.set_price, session, cls, body.price, body.from_date)
+        return class_json(session, cls, True, full=True)
+
+    @app.delete("/api/classes/{class_id}/prices/{price_id}", dependencies=[ADMIN])
+    def delete_price(class_id: int, price_id: int, session: Session = S):
+        cls = load_class(session, class_id)
+        rows = classes.prices(session, class_id)
+        row = next((p for p in rows if p.id == price_id), None)
+        if row is None:
+            raise HTTPException(404, "không có mức học phí này")
+        if len(rows) == 1:
+            raise HTTPException(422, "lớp cần ít nhất một mức học phí")
+        session.delete(row)
+        session.commit()
+        return class_json(session, cls, True, full=True)
+
+    @app.post("/api/classes/{class_id}/members", status_code=201, dependencies=[ADMIN])
+    def add_member(class_id: int, body: MemberIn, session: Session = S):
+        cls = load_class(session, class_id)
+
+        def add():
+            if body.student_id is not None:
+                st = load_student(session, body.student_id)
+            elif body.student is not None:
+                st = Student(**{**body.student.model_dump(), "name": body.student.name.strip()})
+                session.add(st)
+                session.flush()
+            else:
+                raise classes.ClassError("cần chọn học viên có sẵn hoặc nhập học viên mới")
+            return classes.add_member(session, cls, st, body.joined)
+
+        class_call(session, add)
+        return class_json(session, cls, True, full=True)
+
+    def load_member(session: Session, class_id: int, member_id: int) -> ClassMember:
+        m = session.get(ClassMember, member_id)
+        if m is None or m.class_id != class_id:
+            raise HTTPException(404, "học viên không thuộc lớp này")
+        return m
+
+    @app.put("/api/classes/{class_id}/members/{member_id}", dependencies=[ADMIN])
+    def update_member(class_id: int, member_id: int, body: MemberUpdateIn, session: Session = S):
+        cls = load_class(session, class_id)
+        m = load_member(session, class_id, member_id)
+        if "joined" in body.model_fields_set and body.joined is not None:
+            m.joined = body.joined
+        if "left_on" in body.model_fields_set:
+            m.left_on = body.left_on
+        if m.left_on is not None and m.left_on < m.joined:
+            session.rollback()
+            raise HTTPException(422, "ngày nghỉ học phải sau ngày vào lớp")
+        session.commit()
+        return class_json(session, cls, True, full=True)
+
+    @app.delete("/api/classes/{class_id}/members/{member_id}", dependencies=[ADMIN])
+    def remove_member(class_id: int, member_id: int, session: Session = S):
+        cls = load_class(session, class_id)
+        m = load_member(session, class_id, member_id)
+        ids = select(ClassSession.id).where(ClassSession.class_id == class_id)
+        if session.scalar(select(Attendance.session_id).where(Attendance.student_id == m.student_id,
+                                                              Attendance.session_id.in_(ids)).limit(1)) is not None:
+            raise HTTPException(422, "học viên đã có điểm danh trong lớp; hãy đặt ngày nghỉ học thay vì xoá")
+        session.delete(m)
+        session.commit()
+        return class_json(session, cls, True, full=True)
+
+    @app.get("/api/students", dependencies=[ADMIN])
+    def list_students(session: Session = S):
+        names = {c.id: c.name for c in session.scalars(select(ClassRoom))}
+        by_student: dict[int, list] = {}
+        for m in session.scalars(select(ClassMember)):
+            by_student.setdefault(m.student_id, []).append(
+                {"class_id": m.class_id, "name": names.get(m.class_id), "left_on": m.left_on.isoformat() if m.left_on else None})
+        return [{**student_json(st, True), "classes": by_student.get(st.id, [])}
+                for st in session.scalars(select(Student).order_by(Student.name))]
+
+    @app.post("/api/students", status_code=201, dependencies=[ADMIN])
+    def create_student(body: StudentIn, session: Session = S):
+        st = Student(**{**body.model_dump(), "name": body.name.strip()})
+        session.add(st)
+        session.commit()
+        return student_json(st, True)
+
+    @app.put("/api/students/{student_id}", dependencies=[ADMIN])
+    def update_student(student_id: int, body: StudentUpdateIn, session: Session = S):
+        st = load_student(session, student_id)
+        for k in body.model_fields_set:
+            v = getattr(body, k)
+            if k == "name":
+                if not v:
+                    continue
+                v = v.strip()
+            setattr(st, k, v)
+        session.commit()
+        return student_json(st, True)
+
+    @app.delete("/api/students/{student_id}", dependencies=[ADMIN])
+    def delete_student(student_id: int, session: Session = S):
+        class_call(session, classes.delete_student, session, load_student(session, student_id))
+        return {"deleted": student_id}
+
+    @app.get("/api/class-calendar", dependencies=[STAFF])
+    def class_calendar(start: date, end: date, class_id: int | None = None, session: Session = S):
+        """Các buổi học trong khoảng ngày (sinh thêm buổi theo lịch cố định nếu cần)."""
+        if end < start or (end - start).days > classes.MAX_RANGE:
+            raise HTTPException(422, f"khoảng ngày không hợp lệ (tối đa {classes.MAX_RANGE} ngày)")
+        q = select(ClassRoom)
+        if class_id is not None:
+            q = q.where(ClassRoom.id == class_id)
+        cls_list = list(session.scalars(q))
+        for c in cls_list:
+            classes.ensure_sessions(session, c, end)
+        session.commit()
+        ids = [c.id for c in cls_list]
+        rows = list(session.scalars(select(ClassSession).where(
+            ClassSession.class_id.in_(ids), ClassSession.day >= start, ClassSession.day <= end)
+            .order_by(ClassSession.day, ClassSession.time_start)))
+        att = classes.attendance_map(session, [r.id for r in rows])
+        mem = {c.id: classes.members(session, c.id) for c in cls_list}
+        return [csession_json(r, att.get(r.id, {}), len(classes.members_on(mem[r.class_id], r.day))) for r in rows]
+
+    @app.get("/api/class-sessions/{sid}")
+    def get_csession(sid: int, me: User = STAFF, session: Session = S):
+        s = load_csession(session, sid)
+        att = classes.attendance_map(session, [s.id]).get(s.id, {})
+        roster = classes.members_on(classes.members(session, s.class_id), s.day)
+        # học viên đã điểm danh nhưng nay không còn trong khoảng học (đổi ngày vào / nghỉ lớp): vẫn hiện
+        extra = [k for k in att if k not in {st.id for _, st in roster}]
+        people = [st for _, st in roster] + [session.get(Student, k) for k in extra if session.get(Student, k)]
+        return {
+            **csession_json(s, att, len(roster)),
+            "class": class_json(session, load_class(session, s.class_id), me.role == Role.ADMIN),
+            "attendance": [{"student_id": st.id, "name": st.name, "status": att.get(st.id),
+                            "in_class": st.id not in extra} for st in people],
+        }
+
+    def touch(s: ClassSession, me: User) -> None:
+        s.updated_by = me.username
+        s.updated_at = datetime.now()
+
+    @app.put("/api/class-sessions/{sid}")
+    def update_csession(sid: int, body: SessionUpdateIn, me: User = STAFF, session: Session = S):
+        s = load_csession(session, sid)
+        f = body.model_fields_set
+
+        def upd():
+            if "day" in f and body.day is not None:
+                s.day = body.day
+            if "time_start" in f and body.time_start:
+                s.time_start = body.time_start
+            if "time_end" in f and body.time_end:
+                s.time_end = body.time_end
+            classes.check_times(s.time_start, s.time_end)
+            for k in ("note", "homework", "cancel_reason"):
+                if k in f:
+                    v = (getattr(body, k) or "").strip()
+                    setattr(s, k, v or None)
+            if "cancelled" in f and body.cancelled is not None:
+                s.cancelled = body.cancelled
+                if not s.cancelled:
+                    s.cancel_reason = None
+            touch(s, me)
+
+        class_call(session, upd)
+        return get_csession(sid, me, session)
+
+    @app.put("/api/class-sessions/{sid}/attendance")
+    def save_attendance(sid: int, body: AttendanceIn, me: User = STAFF, session: Session = S):
+        s = load_csession(session, sid)
+        if s.cancelled:
+            raise HTTPException(422, "buổi này đã báo nghỉ")
+        allowed = {st.id for _, st in classes.members_on(classes.members(session, s.class_id), s.day)}
+        allowed |= set(classes.attendance_map(session, [s.id]).get(s.id, {}))
+
+        def upd():
+            for k, v in body.items.items():
+                if v is None:
+                    row = session.get(Attendance, (s.id, k))
+                    if row is not None:
+                        session.delete(row)
+            classes.set_attendance(session, s, {k: v for k, v in body.items.items() if v is not None}, allowed)
+            touch(s, me)
+
+        class_call(session, upd)
+        return get_csession(sid, me, session)
+
+    @app.post("/api/classes/{class_id}/sessions", status_code=201)
+    def add_csession(class_id: int, body: SessionIn, me: User = STAFF, session: Session = S):
+        cls = load_class(session, class_id)
+
+        def add():
+            classes.check_times(body.time_start, body.time_end)
+            s = ClassSession(class_id=cls.id, day=body.day, time_start=body.time_start, time_end=body.time_end,
+                             note=(body.note or "").strip() or None)
+            touch(s, me)
+            session.add(s)
+            session.flush()
+            return s
+
+        s = class_call(session, add)
+        return get_csession(s.id, me, session)
+
+    @app.delete("/api/class-sessions/{sid}", dependencies=[STAFF])
+    def delete_csession(sid: int, session: Session = S):
+        class_call(session, classes.delete_session, session, load_csession(session, sid))
+        return {"deleted": sid}
 
     # Giao diện web đã build (src/nganhangde/web); mọi đường dẫn khác trả về index.html
     if (WEB_DIST / "index.html").exists():

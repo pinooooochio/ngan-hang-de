@@ -77,6 +77,17 @@ export const MODULES: Module[] = [
     ],
   },
   {
+    key: "classes",
+    label: "Lớp học",
+    to: "/lop",
+    roles: STAFF,
+    pages: [
+      { to: "/lop", label: "Lịch học" },
+      { to: "/lop/ds", label: "Danh sách lớp", match: under("/lop/ds"), roles: ADMIN },
+      { to: "/lop/hoc-vien", label: "Học viên", roles: ADMIN },
+    ],
+  },
+  {
     key: "account",
     label: "Tài khoản",
     to: "/tai-khoan",

@@ -1,13 +1,14 @@
-"""Mô hình dữ liệu: câu hỏi, lựa chọn, cây thẻ, lý thuyết, đề, khung đề, mã đề, lượt luyện đề và tài khoản."""
+"""Mô hình dữ liệu: câu hỏi, lựa chọn, cây thẻ, lý thuyết, đề, khung đề, mã đề, lượt luyện đề, tài khoản và lớp học."""
 
 from __future__ import annotations
 
 import enum
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     JSON,
     Boolean,
+    Date,
     DateTime,
     Enum,
     Float,
@@ -499,3 +500,101 @@ class AiConfig(Base):
     name: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[str] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
+# ---------- Lớp học: lịch, học viên, điểm danh ----------
+
+
+class ClassRoom(Base):
+    """Một lớp học. Lịch cố định hằng tuần (`schedule`: [{"wd": 0..6 (0 = thứ Hai), "start": "18:00", "end": "19:30"}])
+    tự sinh các buổi học từ `start_date` đến `end_date` (trống: kéo dài dần theo lịch xem tới)."""
+
+    __tablename__ = "classes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    mon: Mapped[str | None] = mapped_column(String(32))
+    color: Mapped[str] = mapped_column(String(16), default="#1f5fbf")
+    schedule: Mapped[list] = mapped_column(JSON, default=list)
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date | None] = mapped_column(Date)
+    # học phí: "buoi" (giá mỗi buổi) hoặc "thang" (trọn gói mỗi tháng); giá theo thời gian ở class_prices
+    fee_mode: Mapped[str] = mapped_column(String(8), default="buoi")
+    absent_charge: Mapped[bool] = mapped_column(Boolean, default=True)  # vắng không phép vẫn tính tiền
+    note: Mapped[str | None] = mapped_column(Text)
+    archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    generated_until: Mapped[date | None] = mapped_column(Date)  # đã sinh buổi theo lịch cố định tới ngày này
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class ClassPrice(Base):
+    """Học phí của lớp áp dụng từ một ngày; buổi học tính theo mức giá gần nhất trước hoặc đúng ngày đó."""
+
+    __tablename__ = "class_prices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    class_id: Mapped[int] = mapped_column(Integer, index=True)
+    from_date: Mapped[date] = mapped_column(Date)
+    price: Mapped[int] = mapped_column(Integer)
+
+
+class Student(Base):
+    """Học viên của các lớp (không bắt buộc có tài khoản đăng nhập; `user_id` liên kết tài khoản Học viên)."""
+
+    __tablename__ = "students"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    phone: Mapped[str | None] = mapped_column(String(40))
+    parent_name: Mapped[str | None] = mapped_column(String(200))
+    parent_phone: Mapped[str | None] = mapped_column(String(40))
+    note: Mapped[str | None] = mapped_column(Text)
+    user_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class ClassMember(Base):
+    """Học viên trong lớp từ ngày `joined` đến `left_on` (trống: vẫn đang học)."""
+
+    __tablename__ = "class_members"
+    __table_args__ = (UniqueConstraint("class_id", "student_id"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    class_id: Mapped[int] = mapped_column(Integer, index=True)
+    student_id: Mapped[int] = mapped_column(Integer, index=True)
+    joined: Mapped[date] = mapped_column(Date)
+    left_on: Mapped[date | None] = mapped_column(Date)
+
+
+class ClassSession(Base):
+    """Một buổi học. Buổi sinh từ lịch cố định giữ `slot_date`/`slot_start` gốc để không sinh lại khi dời buổi;
+    buổi học bù thêm tay có `slot_date` trống."""
+
+    __tablename__ = "class_sessions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    class_id: Mapped[int] = mapped_column(Integer, index=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    time_start: Mapped[str] = mapped_column(String(5))
+    time_end: Mapped[str] = mapped_column(String(5))
+    slot_date: Mapped[date | None] = mapped_column(Date)
+    slot_start: Mapped[str | None] = mapped_column(String(5))
+    cancelled: Mapped[bool] = mapped_column(Boolean, default=False)
+    cancel_reason: Mapped[str | None] = mapped_column(String(300))
+    note: Mapped[str | None] = mapped_column(Text)  # nội dung buổi học
+    homework: Mapped[str | None] = mapped_column(Text)  # bài tập về nhà (chữ; đợt sau gắn đề trong kho)
+    exam_id: Mapped[int | None] = mapped_column(Integer)  # dành cho đợt gắn đề làm bài tập về nhà
+    topic_doc_id: Mapped[int | None] = mapped_column(Integer)  # dành cho đợt gắn chuyên đề
+    updated_by: Mapped[str | None] = mapped_column(String(64))
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class Attendance(Base):
+    """Điểm danh: "co" (có mặt), "phep" (nghỉ có phép), "vang" (vắng không phép)."""
+
+    __tablename__ = "attendance"
+
+    session_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    student_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    status: Mapped[str] = mapped_column(String(8))
+    note: Mapped[str | None] = mapped_column(String(300))
