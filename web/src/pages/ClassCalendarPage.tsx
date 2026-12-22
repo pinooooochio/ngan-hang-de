@@ -29,6 +29,25 @@ export const dmy = (s: string | null | undefined) => (s ? `${dm(s)}/${s.slice(0,
 const WD_HEAD = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 const dayName = (d: Date) => (d.getDay() === 0 ? "Chủ nhật" : `Thứ ${d.getDay() + 1}`);
 
+export type SessionState = "done" | "upcoming" | "off" | "makeup";
+export const STATE_LABEL: Record<SessionState, string> = {
+  done: "đã dạy",
+  upcoming: "sắp tới",
+  off: "cho nghỉ",
+  makeup: "dạy bù",
+};
+export const STATE_SHORT: Record<SessionState, string> = { done: "Đã dạy", upcoming: "Sắp tới", off: "Nghỉ", makeup: "Dạy bù" };
+/** Trạng thái hiển thị của buổi: nghỉ > dạy bù (buổi thêm tay ở lớp có lịch cố định) > đã dạy / sắp tới.
+ *  Lớp không có lịch cố định (vd. nhập từ ứng dụng cũ) thì mọi buổi đều là buổi thường. */
+export function sessionState(
+  s: { cancelled: boolean; extra: boolean; past: boolean },
+  hasSchedule = true,
+): SessionState {
+  if (s.cancelled) return "off";
+  if (s.extra && hasSchedule) return "makeup";
+  return s.past ? "done" : "upcoming";
+}
+
 export const ATT_LABEL: Record<AttStatus, string> = { co: "Có", phep: "Phép", vang: "Vắng" };
 
 /** Lịch học: lịch tháng (kèm ngày âm) của mọi lớp hoặc một lớp; bấm ngày để xem và sửa buổi học. */
@@ -201,16 +220,23 @@ export default function ClassCalendarPage() {
                       </span>
                       {list.map((s) => {
                         const c = byId.get(s.class_id)!;
+                        const st = sessionState(s, c.schedule.length > 0);
                         return (
                           <span
                             key={s.id}
-                            className={`cal-pill${s.cancelled ? " cx" : ""}`}
+                            className={`cal-pill st-${st}`}
                             style={{ ["--c" as string]: c.color }}
-                            title={`${c.name} ${s.time_start}–${s.time_end}${s.note ? ": " + s.note : ""}`}
+                            title={`${STATE_LABEL[st]} · ${c.name} ${s.time_start}–${s.time_end}${s.note ? ": " + s.note : ""}`}
                           >
-                            {(s.homework || s.exam_id) && <b>BT </b>}
-                            {s.topic_doc_id && <b>CĐ </b>}
-                            {s.time_start} {s.cancelled ? "nghỉ" : s.note || c.name}
+                            <span className="cal-pill-top">
+                              <span>
+                                {s.time_start}
+                                {(s.homework || s.exam_id) && <b> BT</b>}
+                                {s.topic_doc_id && <b> CĐ</b>}
+                              </span>
+                              <span className="cal-tag">{STATE_SHORT[st]}</span>
+                            </span>
+                            <span className="cal-pill-text">{s.note || c.name}</span>
                           </span>
                         );
                       })}
@@ -226,9 +252,11 @@ export default function ClassCalendarPage() {
                 <span>
                   <b>CĐ</b> có chuyên đề
                 </span>
-                <span>
-                  <s>Gạch ngang</s> buổi nghỉ
-                </span>
+                {(["done", "upcoming", "off", "makeup"] as const).map((k) => (
+                  <span key={k} className={`st-${k}`}>
+                    <span className="cal-tag">{STATE_SHORT[k]}</span> {STATE_LABEL[k]}
+                  </span>
+                ))}
               </div>
             </div>
             <DayPanel
@@ -376,7 +404,7 @@ function SessionCard({ id, onChanged }: { id: number; onChanged: () => void }) {
 
   if (!s) return <div className="cal-sess muted">{error || "Đang tải…"}</div>;
   const c = s.class;
-  const status = s.cancelled ? ["Nghỉ", "bad"] : s.past ? ["Đã dạy", "ok"] : ["Sắp tới", "info"];
+  const st = sessionState(s, (c.schedule ?? []).length > 0);
   const dirty = note !== (s.note ?? "") || hw !== (s.homework ?? "");
   const absent = s.attendance.filter((a) => a.status === "phep" || a.status === "vang").length;
 
@@ -384,8 +412,10 @@ function SessionCard({ id, onChanged }: { id: number; onChanged: () => void }) {
     <div className="cal-sess" style={{ borderLeftColor: c.color }}>
       <div className="cal-sess-head">
         <b>{c.name}</b>
-        <span className={`badge ${status[1]}`}>{status[0]}</span>
-        {s.extra && <span className="badge">học bù</span>}
+        <span className={`st-${st}`}>
+          <span className="cal-tag big">{STATE_SHORT[st]}</span>
+        </span>
+        {st === "makeup" && <span className="muted small">{s.past ? "đã dạy" : "sắp tới"}</span>}
         {s.moved && s.slot_date && <span className="badge">dời từ {dm(s.slot_date)}</span>}
       </div>
       <div className="muted small">

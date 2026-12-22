@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, type MyClasses, type MyClassSession } from "../api";
 import { toLunar } from "../lunar";
-import { dm, dmy, parseDay, scoreText, ymd } from "./ClassCalendarPage";
+import { dm, dmy, parseDay, scoreText, sessionState, STATE_SHORT, ymd } from "./ClassCalendarPage";
 
 const dayName = (s: string) => {
   const d = parseDay(s);
@@ -56,8 +56,9 @@ export default function MyClassPage() {
           <b>
             {dayName(s.day)}, {dmy(s.day)}
           </b>
-          {s.cancelled && <span className="badge bad">Nghỉ</span>}
-          {s.extra && <span className="badge">học bù</span>}
+          <span className={`st-${sessionState(s, !!c?.schedule_text)}`}>
+            <span className="cal-tag big">{STATE_SHORT[sessionState(s, !!c?.schedule_text)]}</span>
+          </span>
         </div>
         <div className="muted small">
           {c?.name} · {s.time_start}–{s.time_end} · âm lịch {lu.day}/{lu.month}
