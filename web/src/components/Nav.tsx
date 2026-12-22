@@ -84,6 +84,7 @@ export const MODULES: Module[] = [
     pages: [
       { to: "/lop", label: "Lịch học" },
       { to: "/lop/ds", label: "Danh sách lớp", match: under("/lop/ds"), roles: ADMIN },
+      { to: "/lop/thu-tien", label: "Thu tiền", roles: ADMIN },
       { to: "/lop/hoc-vien", label: "Học viên", roles: ADMIN },
     ],
   },

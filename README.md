@@ -62,7 +62,7 @@ khác qua Internet thì đặt sau HTTPS (ví dụ Cloudflare Tunnel) để mậ
 ## Sao lưu và khôi phục
 
 Trang **Sao lưu** (`/sao-luu`) có nút **Tải bản sao lưu**: một file `.zip` chứa toàn bộ dữ liệu (câu hỏi kể cả nháp, thẻ,
-khung đề, kho đề cùng mã đề và đáp án, lượt luyện, lịch sử sinh AI, tài khoản, nhật ký sửa câu, cài đặt, lớp học cùng lịch học, học phí, học viên và điểm danh) và tuỳ chọn kèm các PDF đã biên dịch. **Khôi phục từ
+khung đề, kho đề cùng mã đề và đáp án, lượt luyện, lịch sử sinh AI, tài khoản, nhật ký sửa câu, cài đặt, lớp học cùng lịch học, học phí, học viên, điểm danh, phiếu thu và các lần thu tiền) và tuỳ chọn kèm các PDF đã biên dịch. **Khôi phục từ
 file** đọc thử file, cho xem số câu / đề / lượt luyện bên trong, rồi mới thay toàn bộ dữ liệu hiện có; trước khi ghi đè máy
 chủ tự lưu một bản dữ liệu hiện tại (`truoc-khoi-phuc-*.zip`). Khôi phục chạy trong một giao dịch: file hỏng hay lỗi giữa
 chừng thì dữ liệu cũ còn nguyên. File sao lưu dùng được giữa PostgreSQL và SQLite, và giữa các máy. Phiên đăng nhập không
@@ -176,6 +176,12 @@ Xem trước trên web là gần đúng (hình TikZ và ảnh chỉ hiện ở P
   thêm học viên kèm số điện thoại phụ huynh (`/lop/ds`, `/lop/hoc-vien`). Soạn đề xem lịch, ghi nội dung và điểm danh
   nhưng không thấy học phí, số điện thoại. Đổi lịch cố định áp dụng từ một ngày chọn; buổi đã có ghi chú, điểm danh
   hay đã dời thì giữ nguyên.
+- **Thu tiền** (`/lop/thu-tien`, chỉ Admin): chọn lớp, chọn buổi theo một trong ba cách (tất cả buổi chưa thu, từ ngày A
+  đến ngày B, tick từng buổi; lớp trọn gói thì chọn tháng), xem số tiền từng học viên theo điểm danh (chỉ buổi đã dạy;
+  nghỉ có phép không tính; vắng không phép tính hay không tuỳ lớp; giá theo mức áp dụng vào ngày của buổi), nhập giảm
+  trừ rồi tạo phiếu thu mỗi học viên một phiếu. Mỗi buổi của một học viên chỉ nằm trong một phiếu nên không thu trùng.
+  Mở phiếu để ghi nhận đã thu (một lần hoặc nhiều lần, tiền mặt / chuyển khoản) và chép tin nhắn báo học phí gửi phụ
+  huynh. Buổi đã nằm trong phiếu không báo nghỉ, không xoá được; lớp có phiếu thu thì chỉ lưu trữ, không xoá.
 
 ## Cài đặt
 

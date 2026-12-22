@@ -420,6 +420,7 @@ function SessionCard({ id, onChanged }: { id: number; onChanged: () => void }) {
                   <span>
                     {a.name}
                     {!a.in_class && <span className="muted small"> (đã rời lớp)</span>}
+                    {s.billed?.includes(a.student_id) && <span className="badge ok">đã thu</span>}
                   </span>
                   <span className="segmented att-seg">
                     {(["co", "phep", "vang"] as AttStatus[]).map((k) => (

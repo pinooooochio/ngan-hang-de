@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from .models import Attendance, ClassMember, ClassPrice, ClassRoom, ClassSession, Student
+from .models import Attendance, ClassMember, ClassPrice, ClassRoom, ClassSession, Invoice, InvoiceItem, Student
 
 WEEKDAYS = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"]
 ATT = {"co": "Có mặt", "phep": "Nghỉ có phép", "vang": "Vắng không phép"}
@@ -220,11 +220,19 @@ def delete_session(session: Session, s: ClassSession) -> None:
     """Xoá hẳn một buổi (chỉ buổi học bù thêm tay; buổi theo lịch cố định thì báo nghỉ)."""
     if s.slot_date is not None:
         raise ClassError("buổi theo lịch cố định không xoá được, hãy báo nghỉ")
+    if is_billed(session, s):
+        raise ClassError("buổi này đã nằm trong phiếu thu; hãy xoá phiếu trước")
     session.execute(delete(Attendance).where(Attendance.session_id == s.id))
     session.delete(s)
 
 
+def is_billed(session: Session, s: ClassSession) -> bool:
+    return session.scalar(select(InvoiceItem.id).where(InvoiceItem.session_id == s.id).limit(1)) is not None
+
+
 def delete_class(session: Session, cls: ClassRoom) -> None:
+    if session.scalar(select(Invoice.id).where(Invoice.class_id == cls.id).limit(1)) is not None:
+        raise ClassError("lớp đã có phiếu thu; hãy lưu trữ lớp thay vì xoá")
     ids = list(session.scalars(select(ClassSession.id).where(ClassSession.class_id == cls.id)))
     if ids:
         session.execute(delete(Attendance).where(Attendance.session_id.in_(ids)))
@@ -237,5 +245,7 @@ def delete_class(session: Session, cls: ClassRoom) -> None:
 def delete_student(session: Session, st: Student) -> None:
     if session.scalar(select(Attendance.session_id).where(Attendance.student_id == st.id).limit(1)) is not None:
         raise ClassError(f"{st.name} đã có điểm danh; hãy cho nghỉ học ở lớp (ngày nghỉ) thay vì xoá")
+    if session.scalar(select(Invoice.id).where(Invoice.student_id == st.id).limit(1)) is not None:
+        raise ClassError(f"{st.name} đã có phiếu thu, không xoá được")
     session.execute(delete(ClassMember).where(ClassMember.student_id == st.id))
     session.delete(st)
