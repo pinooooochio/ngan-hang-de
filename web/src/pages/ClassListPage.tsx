@@ -22,6 +22,9 @@ export default function ClassListPage() {
         <label className="row-inline small">
           <input type="checkbox" checked={archived} onChange={(e) => setArchived(e.target.checked)} /> Hiện cả lớp đã lưu trữ
         </label>
+        <Link className="button" to="/lop/ds/nhap">
+          Nhập từ ứng dụng cũ
+        </Link>
         <Link className="button primary" to="/lop/ds/moi">
           + Tạo lớp
         </Link>

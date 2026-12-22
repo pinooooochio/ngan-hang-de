@@ -1158,6 +1158,8 @@ export const api = {
   getClass: (id: number) => request<ClassRow>("GET", `/api/classes/${id}`),
   createClass: (body: ClassIn) => request<ClassRow>("POST", "/api/classes", body),
   updateClass: (id: number, body: Partial<ClassIn>) => request<ClassRow>("PUT", `/api/classes/${id}`, body),
+  importLegacy: (body: { data: unknown; mark_paid: boolean; dry_run: boolean }) =>
+    request<LegacyImportResult>("POST", "/api/classes/import-legacy", body),
   deleteClass: (id: number) => request<{ deleted: number }>("DELETE", `/api/classes/${id}`),
   addPrice: (id: number, body: { price: number; from_date: string }) => request<ClassRow>("POST", `/api/classes/${id}/prices`, body),
   deletePrice: (id: number, priceId: number) => request<ClassRow>("DELETE", `/api/classes/${id}/prices/${priceId}`),
@@ -1403,3 +1405,24 @@ export const api = {
   setTopicDocSpace: (id: number, size: SpaceSize | null) => request<TopicDocDetail>("PUT", `/api/topic-docs/${id}/chua`, { size }),
   deleteTopicDoc: (id: number) => request<void>("DELETE", `/api/topic-docs/${id}`),
 };
+
+export interface LegacyClassPlan {
+  legacy_id: string;
+  name: string;
+  rate: number;
+  color: string;
+  sessions: number;
+  off_days: number;
+  first: string | null;
+  last: string | null;
+  amount: number;
+  paid_sessions: number;
+  paid_amount: number;
+  exists: boolean;
+}
+
+export interface LegacyImportResult {
+  classes?: LegacyClassPlan[];
+  created?: { id: number; name: string; sessions: number; invoices: number }[];
+  warnings: string[];
+}
