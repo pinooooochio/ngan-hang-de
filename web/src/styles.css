@@ -3218,3 +3218,41 @@ a.pill:hover {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.hw-box {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  background: var(--bg);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hw-box.row-inline {
+  flex-direction: row;
+}
+.hw-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 0;
+}
+.small-btn {
+  font-size: 13px;
+  padding: 4px 10px;
+}
+.pick-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 240px;
+  overflow: auto;
+  gap: 2px;
+}
+.pick-list button {
+  text-align: left;
+  border: 0;
+  border-radius: 4px;
+  background: var(--panel);
+}
+.pick-list button:hover {
+  background: var(--accent-soft);
+}

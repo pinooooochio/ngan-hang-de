@@ -44,6 +44,7 @@ import BillingStatsPage from "./pages/BillingStatsPage";
 import ClassCalendarPage from "./pages/ClassCalendarPage";
 import ClassEditPage from "./pages/ClassEditPage";
 import ClassListPage from "./pages/ClassListPage";
+import MyClassPage from "./pages/MyClassPage";
 import StudentsPage from "./pages/StudentsPage";
 import { SubjectProvider } from "./subject";
 import "./styles.css";
@@ -85,6 +86,7 @@ function Guarded() {
         <Route path="/lop/ds/:id" element={<ClassEditPage />} />
         <Route path="/lop/thu-tien" element={<BillingPage />} />
         <Route path="/lop/thong-ke" element={<BillingStatsPage />} />
+        <Route path="/lop/cua-toi" element={<MyClassPage />} />
         <Route path="/lop/hoc-vien" element={<StudentsPage />} />
         <Route path="/tai-khoan" element={<AccountPage />} />
         <Route path="/cai-dat" element={<SettingsPage />} />

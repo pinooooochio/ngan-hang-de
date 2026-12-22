@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, type AttStatus, type ClassRow, type ClassSessionDetail, type ClassSessionRow } from "../api";
+import {
+  api,
+  type AttStatus,
+  type ClassRow,
+  type ClassSessionDetail,
+  type ClassSessionRow,
+  type ExamSummary,
+  type HomeworkResult,
+  type TopicDocSummary,
+} from "../api";
 import { useAuth } from "../auth";
 import { toLunar, yearName } from "../lunar";
 
@@ -199,7 +208,8 @@ export default function ClassCalendarPage() {
                             style={{ ["--c" as string]: c.color }}
                             title={`${c.name} ${s.time_start}–${s.time_end}${s.note ? ": " + s.note : ""}`}
                           >
-                            {s.homework && <b>BT </b>}
+                            {(s.homework || s.exam_id) && <b>BT </b>}
+                            {s.topic_doc_id && <b>CĐ </b>}
                             {s.time_start} {s.cancelled ? "nghỉ" : s.note || c.name}
                           </span>
                         );
@@ -212,6 +222,9 @@ export default function ClassCalendarPage() {
                 <span>Số nhỏ góc phải là ngày âm (mùng 1 ghi cả tháng, N là tháng nhuận)</span>
                 <span>
                   <b>BT</b> có bài tập về nhà
+                </span>
+                <span>
+                  <b>CĐ</b> có chuyên đề
                 </span>
                 <span>
                   <s>Gạch ngang</s> buổi nghỉ
@@ -404,6 +417,66 @@ function SessionCard({ id, onChanged }: { id: number; onChanged: () => void }) {
               Lưu nội dung
             </button>
           )}
+          <div className="cal-label">Đề làm bài tập về nhà</div>
+          {s.exam ? (
+            <div className="hw-box">
+              <div className="row-inline">
+                <b>{s.exam.title ?? `Đề #${s.exam.id} (đã xoá)`}</b>
+                {s.exam.title && (
+                  <Link to={`/de/${s.exam.id}`} className="small">
+                    mở đề
+                  </Link>
+                )}
+                <span className="spacer" />
+                <button className="link danger" onClick={() => run(() => api.updateClassSession(s.id, { exam_id: null }), "Đã bỏ giao đề.", true)}>
+                  Bỏ giao đề
+                </button>
+              </div>
+              <label className="row-inline small">
+                Hạn làm
+                <input
+                  type="date"
+                  value={s.due_date ?? ""}
+                  onChange={(e) => run(() => api.updateClassSession(s.id, { due_date: e.target.value || null }), "Đã đổi hạn làm.")}
+                />
+              </label>
+              <HomeworkSummary rows={s.attendance} />
+            </div>
+          ) : (
+            <Picker
+              label="Giao đề trong kho"
+              load={loadExams}
+              onPick={(id) =>
+                run(
+                  () => api.updateClassSession(s.id, { exam_id: id }),
+                  "Đã giao đề. Học viên của lớp (đã liên kết tài khoản) thấy đề trong Luyện đề và trang Lớp của tôi.",
+                  true,
+                )
+              }
+            />
+          )}
+          <div className="cal-label">Chuyên đề</div>
+          {s.topic_doc ? (
+            <div className="hw-box row-inline">
+              <b>{s.topic_doc.title ?? `Chuyên đề #${s.topic_doc.id} (đã xoá)`}</b>
+              {s.topic_doc.title && (
+                <Link to={`/chuyen-de/${s.topic_doc.id}`} className="small">
+                  mở
+                </Link>
+              )}
+              {s.topic_doc.title && !s.topic_doc.has_pdf && <span className="muted small">chưa có PDF</span>}
+              <span className="spacer" />
+              <button className="link danger" onClick={() => run(() => api.updateClassSession(s.id, { topic_doc_id: null }), "Đã bỏ chuyên đề.", true)}>
+                Bỏ
+              </button>
+            </div>
+          ) : (
+            <Picker
+              label="Gắn chuyên đề"
+              load={loadDocs}
+              onPick={(id) => run(() => api.updateClassSession(s.id, { topic_doc_id: id }), "Đã gắn chuyên đề; học viên của lớp xem được PDF.", true)}
+            />
+          )}
           <div className="cal-label">
             Điểm danh{" "}
             <span className="muted small">
@@ -500,6 +573,100 @@ function SessionCard({ id, onChanged }: { id: number; onChanged: () => void }) {
       )}
       {saved && <div className="ok-text small">{saved}</div>}
       {error && <div className="error-text">{error}</div>}
+    </div>
+  );
+}
+
+// ---------- Chọn đề / chuyên đề để gắn vào buổi ----------
+
+interface PickItem {
+  id: number;
+  title: string;
+  sub: string;
+}
+
+let examCache: Promise<PickItem[]> | null = null;
+let docCache: Promise<PickItem[]> | null = null;
+const loadExams = () =>
+  (examCache ??= api.listExams().then((rows: ExamSummary[]) =>
+    rows.map((e) => ({ id: e.id, title: e.title, sub: [e.folder?.join(" / "), `${e.n_questions} câu`].filter(Boolean).join(" · ") })),
+  ));
+const loadDocs = () =>
+  (docCache ??= api.topicDocs().then((rows: TopicDocSummary[]) =>
+    rows.map((d) => ({ id: d.id, title: d.title, sub: d.topics.slice(0, 2).join(", ") })),
+  ));
+
+function Picker({ label, load, onPick }: { label: string; load: () => Promise<PickItem[]>; onPick: (id: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<PickItem[] | null>(null);
+  const [q, setQ] = useState("");
+  useEffect(() => {
+    if (open && !items) load().then(setItems).catch(() => setItems([]));
+  }, [open, items, load]);
+  if (!open)
+    return (
+      <button className="small-btn" onClick={() => setOpen(true)}>
+        + {label}
+      </button>
+    );
+  const key = q.trim().toLowerCase();
+  const shown = (items ?? []).filter((x) => !key || x.title.toLowerCase().includes(key) || x.sub.toLowerCase().includes(key));
+  return (
+    <div className="cal-add">
+      <div className="row-inline">
+        <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm theo tên…" style={{ flex: 1 }} />
+        <button onClick={() => setOpen(false)}>Đóng</button>
+      </div>
+      {!items && <span className="muted small">Đang tải…</span>}
+      <div className="pick-list">
+        {shown.slice(0, 40).map((x) => (
+          <button key={x.id} onClick={() => onPick(x.id)}>
+            <b>{x.title}</b>
+            {x.sub && <span className="muted small"> · {x.sub}</span>}
+          </button>
+        ))}
+        {items && shown.length === 0 && <span className="muted small">Không có mục nào.</span>}
+      </div>
+    </div>
+  );
+}
+
+export function scoreText(r: HomeworkResult) {
+  if (!r.done) return "";
+  const best = r.best != null ? `${Math.round(r.best * 100) / 100}${r.max ? `/${r.max}` : ""}` : "đã nộp";
+  return `${best}${r.n && r.n > 1 ? ` · ${r.n} lượt` : ""}`;
+}
+
+function HomeworkSummary({ rows }: { rows: ClassSessionDetail["attendance"] }) {
+  const isAdmin = useAuth().me.role === "admin"; // chỉ admin mở được bài làm của người khác
+  const list = rows.filter((a) => a.in_class && a.homework);
+  const done = list.filter((a) => a.homework!.done).length;
+  return (
+    <div className="hw-results">
+      <div className="small">
+        <b>
+          {done}/{list.length}
+        </b>{" "}
+        học viên đã làm
+      </div>
+      {list.map((a) => {
+        const r = a.homework!;
+        return (
+          <div key={a.student_id} className="hw-row small">
+            <span>{a.name}</span>
+            {r.done ? (
+              <span className={r.late ? "warn-text" : "ok-text"}>
+                {r.attempt_id && isAdmin ? <Link to={`/luyen/${r.attempt_id}`}>{scoreText(r)}</Link> : scoreText(r)}
+                {r.late && " · nộp muộn"}
+              </span>
+            ) : r.linked ? (
+              <span className="bad-text">chưa làm</span>
+            ) : (
+              <span className="muted">chưa có tài khoản</span>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

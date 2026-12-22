@@ -945,6 +945,10 @@ export interface ClassSessionRow {
   cancel_reason: string | null;
   note: string | null;
   homework: string | null;
+  /** Đề trong kho giao làm bài tập về nhà, chuyên đề gắn vào buổi, hạn làm đề. */
+  exam_id: number | null;
+  topic_doc_id: number | null;
+  due_date: string | null;
   past: boolean;
   updated_by: string | null;
   updated_at: string | null;
@@ -952,11 +956,43 @@ export interface ClassSessionRow {
   n_members?: number;
 }
 
+export interface HomeworkResult {
+  /** Học viên đã liên kết tài khoản đăng nhập chưa (chưa thì không làm đề trên web được). */
+  linked: boolean;
+  done: boolean;
+  n?: number;
+  best?: number | null;
+  max?: number | null;
+  first_at?: string;
+  attempt_id?: number;
+  late?: boolean;
+}
+
 export interface ClassSessionDetail extends ClassSessionRow {
   class: ClassRow;
   /** Học viên đã thu tiền buổi này (chỉ Admin thấy). */
   billed: number[];
-  attendance: { student_id: number; name: string; status: AttStatus | null; in_class: boolean }[];
+  exam: { id: number; title: string | null; published?: boolean; missing?: boolean } | null;
+  topic_doc: { id: number; title: string | null; has_pdf?: boolean; missing?: boolean } | null;
+  attendance: {
+    student_id: number;
+    name: string;
+    status: AttStatus | null;
+    in_class: boolean;
+    homework: HomeworkResult | null;
+  }[];
+}
+
+export interface MyClassSession extends Omit<ClassSessionRow, "updated_by" | "updated_at" | "slot_date"> {
+  exam: { id: number; title: string } | null;
+  result: HomeworkResult | null;
+  topic_doc: { id: number; title: string; pdf: string | null } | null;
+}
+
+export interface MyClasses {
+  linked: boolean;
+  classes: { id: number; name: string; color: string; schedule_text: string; joined: string; left_on: string | null }[];
+  sessions: MyClassSession[];
 }
 
 // ---------- Lớp học: thu tiền ----------
@@ -1103,6 +1139,7 @@ const withModel = (mode?: string) => {
 
 export const api = {
   // Lớp học
+  myClasses: () => request<MyClasses>("GET", "/api/my-classes"),
   billingStats: (start: string, end: string) => request<BillingStats>("GET", `/api/billing/stats?start=${start}&end=${end}`),
   billingOptions: (classId: number) => request<BillingOptions>("GET", `/api/billing/options?class_id=${classId}`),
   billingPreview: (sel: BillingSel) => request<BillingPreview>("POST", "/api/billing/preview", sel),
@@ -1138,7 +1175,12 @@ export const api = {
   classSession: (id: number) => request<ClassSessionDetail>("GET", `/api/class-sessions/${id}`),
   updateClassSession: (
     id: number,
-    body: Partial<Pick<ClassSessionRow, "day" | "time_start" | "time_end" | "note" | "homework" | "cancelled" | "cancel_reason">>,
+    body: Partial<
+      Pick<
+        ClassSessionRow,
+        "day" | "time_start" | "time_end" | "note" | "homework" | "cancelled" | "cancel_reason" | "exam_id" | "topic_doc_id" | "due_date"
+      >
+    >,
   ) => request<ClassSessionDetail>("PUT", `/api/class-sessions/${id}`, body),
   saveAttendance: (id: number, items: Record<number, AttStatus | null>) =>
     request<ClassSessionDetail>("PUT", `/api/class-sessions/${id}/attendance`, { items }),
