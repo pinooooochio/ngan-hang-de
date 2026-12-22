@@ -583,8 +583,9 @@ class ClassSession(Base):
     cancel_reason: Mapped[str | None] = mapped_column(String(300))
     note: Mapped[str | None] = mapped_column(Text)  # nội dung buổi học
     homework: Mapped[str | None] = mapped_column(Text)  # bài tập về nhà (chữ; đợt sau gắn đề trong kho)
-    exam_id: Mapped[int | None] = mapped_column(Integer)  # dành cho đợt gắn đề làm bài tập về nhà
-    topic_doc_id: Mapped[int | None] = mapped_column(Integer)  # dành cho đợt gắn chuyên đề
+    exam_id: Mapped[int | None] = mapped_column(Integer)  # đề trong kho làm bài tập về nhà (tự mở cho học viên của lớp)
+    topic_doc_id: Mapped[int | None] = mapped_column(Integer)  # chuyên đề gắn vào buổi (học viên của lớp xem được PDF)
+    due_date: Mapped[date | None] = mapped_column(Date)  # hạn làm đề bài tập về nhà
     updated_by: Mapped[str | None] = mapped_column(String(64))
     updated_at: Mapped[datetime | None] = mapped_column(DateTime)
 

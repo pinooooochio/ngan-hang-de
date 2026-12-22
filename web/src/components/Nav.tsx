@@ -90,6 +90,13 @@ export const MODULES: Module[] = [
     ],
   },
   {
+    key: "myclass",
+    label: "Lớp của tôi",
+    to: "/lop/cua-toi",
+    roles: ["student"],
+    pages: [{ to: "/lop/cua-toi", label: "Lớp của tôi" }],
+  },
+  {
     key: "account",
     label: "Tài khoản",
     to: "/tai-khoan",

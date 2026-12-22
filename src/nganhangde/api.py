@@ -711,6 +711,9 @@ class SessionUpdateIn(BaseModel):
     homework: str | None = None
     cancelled: bool | None = None
     cancel_reason: str | None = None
+    exam_id: int | None = None  # đề làm bài tập về nhà; null: bỏ
+    topic_doc_id: int | None = None  # chuyên đề; null: bỏ
+    due_date: date | None = None  # hạn làm đề; để trống khi gắn đề thì lấy ngày buổi học kế tiếp
 
 
 class AttendanceIn(BaseModel):
@@ -1642,12 +1645,16 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         return session.scalar(select(AnswerRequest).where(AnswerRequest.user_id == user.id,
                                                           AnswerRequest.exam_id == exam_id))
 
+    def exam_open(session: Session, user: User, exam: Exam) -> bool:
+        """Học viên làm được đề đã mở chung, hoặc đề được giao làm bài tập về nhà ở lớp của mình."""
+        return is_staff(user) or bool(exam.published) or exam.id in classes.homework_exam_ids(session, user.id)
+
     def can_download(session: Session, user: User, exam: Exam, kind: str) -> bool:
         """Soạn đề và admin tải mọi file; học viên tải file đề của đề đã mở, còn đáp án và lời giải
         thì cần admin đồng ý yêu cầu."""
         if is_staff(user):
             return True
-        if not exam.published:
+        if not exam_open(session, user, exam):
             return False
         if kind == "de":
             return True
@@ -1668,7 +1675,9 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         stmt = select(Exam).order_by(Exam.created_at.desc(), Exam.id.desc())
         by_id = {f.id: f for f in folders.all_folders(session, "de")}
         if not is_staff(user):
-            out = [student_exam_json(session, user, e) for e in session.scalars(stmt.where(Exam.published.is_(True)))]
+            hw = classes.homework_exam_ids(session, user.id)
+            cond = Exam.published.is_(True) | Exam.id.in_(hw) if hw else Exam.published.is_(True)
+            out = [student_exam_json(session, user, e) for e in session.scalars(stmt.where(cond))]
         else:
             out = [exam_json(e) for e in session.scalars(stmt)]
         for e in out:
@@ -1753,7 +1762,7 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         exam = load_exam(session, exam_id)
         if is_staff(user):
             return exam_json(exam, full=True)
-        if not exam.published:
+        if not exam_open(session, user, exam):
             raise HTTPException(404, f"không có đề #{exam_id}")
         return student_exam_json(session, user, exam)
 
@@ -1798,7 +1807,7 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
     @app.post("/api/exams/{exam_id}/answer-request", status_code=201)
     def request_answers(exam_id: int, user: User = need(Role.STUDENT), session: Session = S):
         exam = load_exam(session, exam_id)
-        if not exam.published:
+        if not exam_open(session, user, exam):
             raise HTTPException(404, f"không có đề #{exam_id}")
         r = request_of(session, user, exam_id)
         if r is not None and r.status == "approved":
@@ -1901,7 +1910,7 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         try:
             if body.exam_id is not None:
                 exam = load_exam(session, body.exam_id)
-                if not is_staff(user) and not exam.published:
+                if not exam_open(session, user, exam):
                     raise HTTPException(404, f"không có đề #{body.exam_id}")
                 a = practice.start_from_exam(session, exam, body.variant, body.timed, user.id)
             elif body.retry_of is not None:
@@ -2163,8 +2172,11 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         session.commit()
         shutil.rmtree(chuyende.doc_dir(doc_id), ignore_errors=True)
 
-    @app.get("/api/topic-docs/{doc_id}/chuyen-de.pdf", dependencies=[STAFF])
-    def topic_doc_pdf(doc_id: int, download: bool = False, session: Session = S):
+    @app.get("/api/topic-docs/{doc_id}/chuyen-de.pdf")
+    def topic_doc_pdf(doc_id: int, download: bool = False, user: User = U, session: Session = S):
+        # học viên xem được chuyên đề gắn vào buổi học của lớp mình
+        if not is_staff(user) and doc_id not in classes.topic_doc_ids(session, user.id):
+            raise HTTPException(404, f"không có chuyên đề #{doc_id}")
         doc = load_doc(session, doc_id)
         if doc.status != BuildStatus.DONE or not doc.pdf_path or not Path(doc.pdf_path).exists():
             raise HTTPException(404, "chưa có file PDF")
@@ -2557,6 +2569,22 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         return Response("\n".join(parts), media_type="text/plain; charset=utf-8", headers=attachment(name))
 
     # ---------- Lớp học: lịch, học viên, điểm danh ----------
+
+    def homework_results(session: Session, exam_id: int, user_ids: list[int], due: date | None) -> dict[int, dict]:
+        """Kết quả làm đề bài tập của từng tài khoản: số lượt nộp, điểm cao nhất, lần nộp đầu, nộp muộn không."""
+        out: dict[int, dict] = {}
+        if not user_ids:
+            return out
+        rows = session.scalars(select(Attempt).where(Attempt.exam_id == exam_id, Attempt.user_id.in_(user_ids),
+                                                     Attempt.submitted_at.is_not(None)).order_by(Attempt.submitted_at))
+        for a in rows:
+            r = out.setdefault(a.user_id, {"done": True, "n": 0, "best": None, "max": a.max_score,
+                                           "first_at": a.submitted_at.isoformat(timespec="minutes"), "attempt_id": a.id,
+                                           "late": bool(due and a.submitted_at.date() > due)})
+            r["n"] += 1
+            if a.score is not None and (r["best"] is None or a.score > r["best"]):
+                r["best"], r["max"], r["attempt_id"] = a.score, a.max_score, a.id
+        return out
     # Admin quản lý lớp, học viên, học phí; Soạn đề xem lịch, ghi nội dung buổi, điểm danh, báo nghỉ, học bù.
 
     def class_call(session: Session, fn, *args, **kw):
@@ -2621,6 +2649,8 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
             "moved": s.slot_date is not None and (s.slot_date != s.day or s.slot_start != s.time_start),
             "slot_date": s.slot_date.isoformat() if s.slot_date else None,
             "cancelled": s.cancelled, "cancel_reason": s.cancel_reason, "note": s.note, "homework": s.homework,
+            "exam_id": s.exam_id, "topic_doc_id": s.topic_doc_id,
+            "due_date": s.due_date.isoformat() if s.due_date else None,
             "past": classes.is_past(s), "updated_by": s.updated_by,
             "updated_at": s.updated_at.isoformat(timespec="seconds") if s.updated_at else None,
         }
@@ -2826,12 +2856,25 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         extra = [k for k in att if k not in {st.id for _, st in roster}]
         people = [st for _, st in roster] + [session.get(Student, k) for k in extra if session.get(Student, k)]
         billed = set(session.scalars(select(InvoiceItem.student_id).where(InvoiceItem.session_id == s.id)))
+        exam = session.get(Exam, s.exam_id) if s.exam_id else None
+        doc = session.get(TopicDoc, s.topic_doc_id) if s.topic_doc_id else None
+        results = None
+        if s.exam_id:
+            users = {st.id: st.user_id for st in people}
+            got = homework_results(session, s.exam_id, [u for u in users.values() if u], s.due_date)
+            results = {sid: {"linked": bool(uid), "done": False, **(got.get(uid, {}) if uid else {})}
+                       for sid, uid in users.items()}
         return {
+            "exam": {"id": exam.id, "title": exam.title, "published": bool(exam.published)} if exam else
+                    ({"id": s.exam_id, "title": None, "missing": True} if s.exam_id else None),
+            "topic_doc": {"id": doc.id, "title": doc.title, "has_pdf": doc.status == BuildStatus.DONE} if doc else
+                         ({"id": s.topic_doc_id, "title": None, "missing": True} if s.topic_doc_id else None),
             **csession_json(s, att, len(roster)),
             "billed": sorted(billed) if me.role == Role.ADMIN else [],
             "class": class_json(session, load_class(session, s.class_id), me.role == Role.ADMIN),
             "attendance": [{"student_id": st.id, "name": st.name, "status": att.get(st.id),
-                            "in_class": st.id not in extra} for st in people],
+                            "in_class": st.id not in extra,
+                            "homework": results.get(st.id) if results is not None else None} for st in people],
         }
 
     def touch(s: ClassSession, me: User) -> None:
@@ -2855,6 +2898,20 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
                 if k in f:
                     v = (getattr(body, k) or "").strip()
                     setattr(s, k, v or None)
+            if "exam_id" in f:
+                if body.exam_id is not None and session.get(Exam, body.exam_id) is None:
+                    raise classes.ClassError(f"không có đề #{body.exam_id}")
+                s.exam_id = body.exam_id
+                if s.exam_id is None:
+                    s.due_date = None
+                elif "due_date" not in f and s.due_date is None:
+                    s.due_date = classes.next_session_day(session, s)
+            if "due_date" in f and s.exam_id is not None:
+                s.due_date = body.due_date or classes.next_session_day(session, s)
+            if "topic_doc_id" in f:
+                if body.topic_doc_id is not None and session.get(TopicDoc, body.topic_doc_id) is None:
+                    raise classes.ClassError(f"không có chuyên đề #{body.topic_doc_id}")
+                s.topic_doc_id = body.topic_doc_id
             if "cancelled" in f and body.cancelled is not None:
                 if body.cancelled and not s.cancelled and classes.is_billed(session, s):
                     raise classes.ClassError("buổi này đã nằm trong phiếu thu; hãy xoá phiếu trước khi báo nghỉ")
@@ -2906,6 +2963,42 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
     def delete_csession(sid: int, session: Session = S):
         class_call(session, classes.delete_session, session, load_csession(session, sid))
         return {"deleted": sid}
+
+    @app.get("/api/my-classes")
+    def my_classes(start: date | None = None, end: date | None = None, user: User = need(Role.STUDENT),
+                   session: Session = S):
+        """Học viên: các lớp của mình, buổi học (nội dung, bài tập, đề, chuyên đề) và tình trạng làm bài."""
+        today = classes.today()
+        start = start or today - timedelta(days=45)
+        end = end or today + timedelta(days=30)
+        mems = classes.my_memberships(session, user.id)
+        rows = classes.my_sessions(session, user.id, start, end)
+        session.commit()  # có thể vừa sinh thêm buổi
+        exam_ids = {s.exam_id for s, _ in rows if s.exam_id}
+        exams = {e.id: e for e in session.scalars(select(Exam).where(Exam.id.in_(exam_ids)))} if exam_ids else {}
+        docs_ids = {s.topic_doc_id for s, _ in rows if s.topic_doc_id}
+        docs = {d.id: d for d in session.scalars(select(TopicDoc).where(TopicDoc.id.in_(docs_ids)))} if docs_ids else {}
+        done = {eid: homework_results(session, eid, [user.id], None).get(user.id) for eid in exams}
+        out = []
+        for s, _m in rows:
+            e, d = exams.get(s.exam_id), docs.get(s.topic_doc_id)
+            r = done.get(s.exam_id) if e else None
+            out.append({
+                **{k: v for k, v in csession_json(s).items() if k not in ("updated_by", "updated_at", "slot_date")},
+                "exam": {"id": e.id, "title": e.title} if e else None,
+                "result": ({**r, "late": bool(s.due_date and r["first_at"][:10] > s.due_date.isoformat())}
+                           if r else None),
+                "topic_doc": {"id": d.id, "title": d.title,
+                              "pdf": f"/api/topic-docs/{d.id}/chuyen-de.pdf" if d.status == BuildStatus.DONE else None}
+                             if d else None,
+            })
+        return {
+            "linked": bool(mems),
+            "classes": [{"id": c.id, "name": c.name, "color": c.color, "schedule_text": classes.schedule_text(c.schedule or []),
+                         "joined": m.joined.isoformat(), "left_on": m.left_on.isoformat() if m.left_on else None}
+                        for m, _st, c in mems],
+            "sessions": out,
+        }
 
     # ---------- Lớp học: thu tiền (chỉ Admin) ----------
 

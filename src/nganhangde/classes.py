@@ -249,3 +249,56 @@ def delete_student(session: Session, st: Student) -> None:
         raise ClassError(f"{st.name} đã có phiếu thu, không xoá được")
     session.execute(delete(ClassMember).where(ClassMember.student_id == st.id))
     session.delete(st)
+
+
+# ---------- Bài tập về nhà, chuyên đề, học viên xem lớp của mình ----------
+
+
+def next_session_day(session: Session, s: ClassSession) -> date:
+    """Ngày buổi học kế tiếp của lớp (không tính buổi nghỉ); không có thì 7 ngày sau."""
+    cls = session.get(ClassRoom, s.class_id)
+    if cls is not None:
+        ensure_sessions(session, cls, s.day + timedelta(days=60))
+    nxt = session.scalar(select(ClassSession.day).where(
+        ClassSession.class_id == s.class_id, ClassSession.cancelled.is_(False),
+        (ClassSession.day > s.day) | ((ClassSession.day == s.day) & (ClassSession.time_start > s.time_start)))
+        .order_by(ClassSession.day, ClassSession.time_start).limit(1))
+    return nxt or s.day + timedelta(days=7)
+
+
+def my_memberships(session: Session, user_id: int) -> list[tuple[ClassMember, Student, ClassRoom]]:
+    """Các lớp của tài khoản học viên (qua học viên đã liên kết tài khoản)."""
+    rows = session.execute(
+        select(ClassMember, Student, ClassRoom)
+        .join(Student, Student.id == ClassMember.student_id)
+        .join(ClassRoom, ClassRoom.id == ClassMember.class_id)
+        .where(Student.user_id == user_id, ClassRoom.archived.is_(False))
+        .order_by(ClassRoom.name)
+    )
+    return [(m, st, c) for m, st, c in rows]
+
+
+def my_sessions(session: Session, user_id: int, start: date | None = None,
+                end: date | None = None) -> list[tuple[ClassSession, ClassMember]]:
+    """Buổi học của các lớp học viên đang theo, trong thời gian học viên ở lớp."""
+    out = []
+    for m, _st, c in my_memberships(session, user_id):
+        lo = max(m.joined, start) if start else m.joined
+        hi = min(x for x in (m.left_on, end) if x is not None) if (m.left_on or end) else None
+        if end is not None:
+            ensure_sessions(session, c, end)
+        q = select(ClassSession).where(ClassSession.class_id == c.id, ClassSession.day >= lo)
+        if hi is not None:
+            q = q.where(ClassSession.day <= hi)
+        out += [(s, m) for s in session.scalars(q)]
+    out.sort(key=lambda x: (x[0].day, x[0].time_start))
+    return out
+
+
+def homework_exam_ids(session: Session, user_id: int) -> set[int]:
+    """Đề được giao làm bài tập về nhà cho học viên này (mở riêng cho học viên dù đề chưa mở chung)."""
+    return {s.exam_id for s, _ in my_sessions(session, user_id) if s.exam_id and not s.cancelled}
+
+
+def topic_doc_ids(session: Session, user_id: int) -> set[int]:
+    return {s.topic_doc_id for s, _ in my_sessions(session, user_id) if s.topic_doc_id and not s.cancelled}
