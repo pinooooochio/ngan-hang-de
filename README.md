@@ -189,6 +189,10 @@ Xem trước trên web là gần đúng (hình TikZ và ảnh chỉ hiện ở P
   làm mặc định là buổi học tiếp theo, sửa được) và gắn một chuyên đề. Đề giao cho lớp tự mở cho học viên của lớp (học
   viên lớp phải liên kết tài khoản Học viên ở `/lop/hoc-vien`), kể cả khi đề chưa bật "Mở cho học viên"; chuyên đề
   thì học viên xem được PDF. Buổi học hiện ai đã làm, điểm cao nhất, số lượt, nộp muộn.
+- **Nhập từ ứng dụng giảng dạy cũ** (`/lop/ds/nhap`, chỉ Admin): chọn file sao lưu .json (modules + sessions), xem
+  trước rồi nhập. Mỗi module thành một lớp, giá mỗi buổi = rate; mỗi ngày thành buổi đã dạy (2 = hai buổi, 0 = ngày
+  nghỉ), giờ đặt tạm 18:00; mỗi lớp một học viên cùng tên lớp là người trả tiền. Tuỳ chọn đánh dấu đã thu theo
+  paymentRanges. Nhập lại cùng file thì bỏ qua lớp đã nhập.
 - **Lớp của tôi** (`/lop/cua-toi`, học viên): bài tập cần làm kèm hạn và nút Làm bài, lịch sắp tới, nội dung các buổi đã
   học, PDF chuyên đề.
 

@@ -26,7 +26,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from . import aigen, billing, classes, llm, chuyende, folders, overview, params, theory, theorygen, auth, backup, bank, builds, figures, generator, practice, render, serialize, subjects
+from . import aigen, billing, classes, legacy_import, llm, chuyende, folders, overview, params, theory, theorygen, auth, backup, bank, builds, figures, generator, practice, render, serialize, subjects
 from .compile import compile_tex, latex_available
 from .db import get_url, upgrade_schema
 from .models import (
@@ -719,6 +719,12 @@ class SessionUpdateIn(BaseModel):
 class AttendanceIn(BaseModel):
     # mã học viên -> "co" | "phep" | "vang"; null: bỏ điểm danh (về mặc định có mặt)
     items: dict[int, Literal["co", "phep", "vang"] | None]
+
+
+class LegacyImportIn(BaseModel):
+    data: dict
+    mark_paid: bool = False
+    dry_run: bool = True
 
 
 class BillingIn(BaseModel):
@@ -2683,6 +2689,19 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
 
         cls = class_call(session, make)
         return class_json(session, cls, True, full=True)
+
+    @app.post("/api/classes/import-legacy")
+    def import_legacy(body: LegacyImportIn, me: User = ADMIN, session: Session = S):
+        """Nhập lớp + buổi dạy từ file sao lưu ứng dụng giảng dạy cũ; `dry_run` chỉ xem trước."""
+        try:
+            if body.dry_run:
+                return legacy_import.preview(session, body.data, body.mark_paid)
+            out = legacy_import.run(session, body.data, body.mark_paid, me.username)
+        except (legacy_import.ImportError_, billing.BillingError, classes.ClassError) as e:
+            session.rollback()
+            raise HTTPException(422, str(e))
+        session.commit()
+        return out
 
     @app.get("/api/classes/{class_id}")
     def get_class(class_id: int, me: User = STAFF, session: Session = S):
