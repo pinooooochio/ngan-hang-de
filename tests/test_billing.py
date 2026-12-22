@@ -166,3 +166,35 @@ def test_editor_cannot_see_money(client):
         assert e.get("/api/invoices").status_code == 403
         assert e.post("/api/invoices", json={"class_id": cls["id"]}).status_code == 403
         assert e.get(f"/api/class-sessions/{days['2026-12-01']}").json()["billed"] == []
+
+
+def test_stats_and_export(client):
+    c = client
+    cls, st, days = setup_class(c)
+    # 6 buổi đã dạy × 3 học viên × 200k = 3.600.000 phát sinh trong tháng 12
+    inv = c.post("/api/invoices", json={"class_id": cls["id"], "mode": "range", "start": "2026-12-01",
+                                        "end": "2026-12-08", "discounts": {str(st["An"]): 100000}}).json()
+    an = next(x for x in inv if x["student_name"] == "An")
+    c.post(f"/api/invoices/{an['id']}/payments", json={"amount": 500000, "paid_on": "2026-12-20", "method": "Tiền mặt"})
+    s = c.get("/api/billing/stats", params={"start": "2026-12-01", "end": "2026-12-31"}).json()
+    assert s["incurred"] == 3600000
+    assert s["paid"] == 500000
+    assert s["owe"] == 1200000
+    assert s["unbilled"] == 3 * 3 * 200000  # 10, 15, 17
+    assert s["taught"] == 6
+    assert [m["month"] for m in s["months"]] == ["2026-12"] and s["months"][0]["discount"] == 100000
+    row = s["classes"][0]
+    assert row["incurred"] == 3600000 and row["invoiced"] == 1700000 and row["paid"] == 500000
+    # An đóng 500k / 500k phải thu (600k - giảm 100k): hết nợ
+    assert {d["student_name"]: d["left"] for d in s["debts"]} == {"Bình": 600000, "Chi": 600000}
+
+    # tháng 11: chưa có gì
+    s = c.get("/api/billing/stats", params={"start": "2026-11-01", "end": "2026-11-30"}).json()
+    assert s["incurred"] == 0 and s["paid"] == 0 and s["owe"] == 1200000  # còn nợ tính đến hôm nay
+
+    r = c.get("/api/billing/export.csv", params={"start": "2026-12-01", "end": "2026-12-31"})
+    assert r.status_code == 200 and r.text.startswith("\ufeffNgày thu,")
+    assert "20/12/2026" in r.text and "500000" in r.text and "An" in r.text
+    r = c.get("/api/billing/export.csv", params={"start": "2026-12-01", "end": "2026-12-31", "kind": "phieu"})
+    lines = r.text.strip().splitlines()
+    assert len(lines) == 4 and "Đã thu" in r.text and "Chưa thu" in r.text

@@ -1030,6 +1030,44 @@ export interface InvoiceDetail extends InvoiceRow {
   message: string;
 }
 
+export interface BillingStats {
+  start: string;
+  end: string;
+  paid: number;
+  owe: number;
+  unbilled: number;
+  incurred: number;
+  taught: number;
+  months: { month: string; incurred: number; paid: number; discount: number }[];
+  classes: {
+    id: number;
+    name: string;
+    color: string;
+    archived: boolean;
+    fee_mode: "buoi" | "thang";
+    n_members: number;
+    taught: number;
+    incurred: number;
+    invoiced: number;
+    paid: number;
+    owe: number;
+    unbilled: number;
+  }[];
+  debts: {
+    invoice_id: number;
+    code: string;
+    student_id: number;
+    student_name: string;
+    class_id: number;
+    class_name: string;
+    from_date: string;
+    to_date: string;
+    left: number;
+    total: number;
+    days: number;
+  }[];
+}
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   // File (ví dụ bản sao lưu .zip) gửi nguyên nội dung, còn lại gửi JSON
   const raw = body instanceof Blob;
@@ -1065,6 +1103,7 @@ const withModel = (mode?: string) => {
 
 export const api = {
   // Lớp học
+  billingStats: (start: string, end: string) => request<BillingStats>("GET", `/api/billing/stats?start=${start}&end=${end}`),
   billingOptions: (classId: number) => request<BillingOptions>("GET", `/api/billing/options?class_id=${classId}`),
   billingPreview: (sel: BillingSel) => request<BillingPreview>("POST", "/api/billing/preview", sel),
   createInvoices: (body: BillingSel & { students?: number[]; discounts?: Record<number, number>; note?: string }) =>

@@ -182,6 +182,9 @@ Xem trước trên web là gần đúng (hình TikZ và ảnh chỉ hiện ở P
   trừ rồi tạo phiếu thu mỗi học viên một phiếu. Mỗi buổi của một học viên chỉ nằm trong một phiếu nên không thu trùng.
   Mở phiếu để ghi nhận đã thu (một lần hoặc nhiều lần, tiền mặt / chuyển khoản) và chép tin nhắn báo học phí gửi phụ
   huynh. Buổi đã nằm trong phiếu không báo nghỉ, không xoá được; lớp có phiếu thu thì chỉ lưu trữ, không xoá.
+- **Thống kê** (`/lop/thong-ke`, chỉ Admin): theo khoảng ngày (tháng này, tháng trước, năm nay, 12 tháng, tuỳ chọn): tiền
+  đã thu, học phí phát sinh, còn nợ trên phiếu, tiền các buổi đã dạy chưa lập phiếu; biểu đồ theo tháng, bảng theo lớp,
+  danh sách học viên còn nợ; xuất CSV (mở bằng Excel) sổ thu tiền và danh sách phiếu thu.
 
 ## Cài đặt
 
