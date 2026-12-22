@@ -954,7 +954,80 @@ export interface ClassSessionRow {
 
 export interface ClassSessionDetail extends ClassSessionRow {
   class: ClassRow;
+  /** Học viên đã thu tiền buổi này (chỉ Admin thấy). */
+  billed: number[];
   attendance: { student_id: number; name: string; status: AttStatus | null; in_class: boolean }[];
+}
+
+// ---------- Lớp học: thu tiền ----------
+
+export interface BillingSel {
+  class_id: number;
+  mode: "all" | "range" | "pick";
+  start?: string | null;
+  end?: string | null;
+  session_ids?: number[];
+  months?: string[];
+}
+
+export interface BillingPreviewRow {
+  student_id: number;
+  name: string;
+  /** Số buổi (hoặc tháng) sẽ thu. */
+  n: number;
+  amount: number;
+  phep: number;
+  vang: number;
+  vang_free: number;
+  billed: number;
+  days: string[];
+}
+
+export interface BillingPreview {
+  class_id: number;
+  fee_mode: "buoi" | "thang";
+  absent_charge: boolean;
+  n_chosen: number;
+  rows: BillingPreviewRow[];
+  total: number;
+}
+
+export interface BillingOptions {
+  fee_mode: "buoi" | "thang";
+  sessions?: { id: number; day: string; time_start: string; unbilled: number }[];
+  months?: { month: string; unbilled: number }[];
+}
+
+export type InvoiceStatus = "chua-thu" | "mot-phan" | "da-thu";
+
+export interface InvoiceRow {
+  id: number;
+  code: string;
+  class_id: number;
+  class_name: string;
+  student_id: number;
+  student_name: string;
+  from_date: string;
+  to_date: string;
+  n_items: number;
+  /** Phiếu của lớp trọn gói tháng (mỗi dòng là một tháng). */
+  monthly: boolean;
+  amount: number;
+  discount: number;
+  total: number;
+  paid: number;
+  left: number;
+  status: InvoiceStatus;
+  status_name: string;
+  note: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface InvoiceDetail extends InvoiceRow {
+  items: { day: string; month: string | null; price: number; session_id: number | null }[];
+  payments: { id: number; amount: number; paid_on: string; method: string; note: string | null; created_by: string | null }[];
+  message: string;
 }
 
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
@@ -992,6 +1065,19 @@ const withModel = (mode?: string) => {
 
 export const api = {
   // Lớp học
+  billingOptions: (classId: number) => request<BillingOptions>("GET", `/api/billing/options?class_id=${classId}`),
+  billingPreview: (sel: BillingSel) => request<BillingPreview>("POST", "/api/billing/preview", sel),
+  createInvoices: (body: BillingSel & { students?: number[]; discounts?: Record<number, number>; note?: string }) =>
+    request<InvoiceRow[]>("POST", "/api/invoices", body),
+  invoices: (params: { class_id?: number; student_id?: number; status?: InvoiceStatus } = {}) => {
+    const q = new URLSearchParams(Object.entries(params).filter(([, v]) => v != null).map(([k, v]) => [k, String(v)]));
+    return request<InvoiceRow[]>("GET", `/api/invoices?${q}`);
+  },
+  invoice: (id: number) => request<InvoiceDetail>("GET", `/api/invoices/${id}`),
+  deleteInvoice: (id: number) => request<{ deleted: number }>("DELETE", `/api/invoices/${id}`),
+  addPayment: (id: number, body: { amount: number; paid_on: string; method: string; note?: string }) =>
+    request<InvoiceDetail>("POST", `/api/invoices/${id}/payments`, body),
+  deletePayment: (id: number) => request<InvoiceDetail>("DELETE", `/api/payments/${id}`),
   classes: (archived = false) => request<ClassRow[]>("GET", `/api/classes${archived ? "?archived=1" : ""}`),
   getClass: (id: number) => request<ClassRow>("GET", `/api/classes/${id}`),
   createClass: (body: ClassIn) => request<ClassRow>("POST", "/api/classes", body),

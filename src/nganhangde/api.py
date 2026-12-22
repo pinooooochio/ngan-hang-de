@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from . import aigen, classes, llm, chuyende, folders, overview, params, theory, theorygen, auth, backup, bank, builds, figures, generator, practice, render, serialize, subjects
+from . import aigen, billing, classes, llm, chuyende, folders, overview, params, theory, theorygen, auth, backup, bank, builds, figures, generator, practice, render, serialize, subjects
 from .compile import compile_tex, latex_available
 from .db import get_url, upgrade_schema
 from .models import (
@@ -49,6 +49,9 @@ from .models import (
     AiConfig,
     Attendance,
     ClassMember,
+    Invoice,
+    InvoiceItem,
+    Payment,
     ClassRoom,
     ClassSession,
     Student,
@@ -712,6 +715,28 @@ class SessionUpdateIn(BaseModel):
 class AttendanceIn(BaseModel):
     # mã học viên -> "co" | "phep" | "vang"; null: bỏ điểm danh (về mặc định có mặt)
     items: dict[int, Literal["co", "phep", "vang"] | None]
+
+
+class BillingIn(BaseModel):
+    class_id: int
+    mode: Literal["all", "range", "pick"] = "all"
+    start: date | None = None
+    end: date | None = None
+    session_ids: list[int] = []
+    months: list[str] = []
+
+
+class InvoiceCreateIn(BillingIn):
+    students: list[int] | None = None  # None: mọi học viên có buổi cần thu
+    discounts: dict[int, int] = {}
+    note: str | None = None
+
+
+class PaymentIn(BaseModel):
+    amount: int = Field(gt=0)
+    paid_on: date
+    method: str = "Tiền mặt"
+    note: str | None = None
 
 
 def user_json(u: User) -> dict:
@@ -2799,8 +2824,10 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         # học viên đã điểm danh nhưng nay không còn trong khoảng học (đổi ngày vào / nghỉ lớp): vẫn hiện
         extra = [k for k in att if k not in {st.id for _, st in roster}]
         people = [st for _, st in roster] + [session.get(Student, k) for k in extra if session.get(Student, k)]
+        billed = set(session.scalars(select(InvoiceItem.student_id).where(InvoiceItem.session_id == s.id)))
         return {
             **csession_json(s, att, len(roster)),
+            "billed": sorted(billed) if me.role == Role.ADMIN else [],
             "class": class_json(session, load_class(session, s.class_id), me.role == Role.ADMIN),
             "attendance": [{"student_id": st.id, "name": st.name, "status": att.get(st.id),
                             "in_class": st.id not in extra} for st in people],
@@ -2828,6 +2855,8 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
                     v = (getattr(body, k) or "").strip()
                     setattr(s, k, v or None)
             if "cancelled" in f and body.cancelled is not None:
+                if body.cancelled and not s.cancelled and classes.is_billed(session, s):
+                    raise classes.ClassError("buổi này đã nằm trong phiếu thu; hãy xoá phiếu trước khi báo nghỉ")
                 s.cancelled = body.cancelled
                 if not s.cancelled:
                     s.cancel_reason = None
@@ -2876,6 +2905,144 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
     def delete_csession(sid: int, session: Session = S):
         class_call(session, classes.delete_session, session, load_csession(session, sid))
         return {"deleted": sid}
+
+    # ---------- Lớp học: thu tiền (chỉ Admin) ----------
+
+    def billing_call(session: Session, fn, *args, **kw):
+        try:
+            out = fn(*args, **kw)
+        except (billing.BillingError, classes.ClassError) as e:
+            session.rollback()
+            raise HTTPException(422, str(e))
+        session.commit()
+        return out
+
+    def load_invoice(session: Session, inv_id: int) -> Invoice:
+        inv = session.get(Invoice, inv_id)
+        if inv is None:
+            raise HTTPException(404, f"không có phiếu thu #{inv_id}")
+        return inv
+
+    def invoice_json(session: Session, inv: Invoice, paid: int, names: dict, full: bool = False) -> dict:
+        total = inv.amount - inv.discount
+        st = billing.status(total, paid)
+        n_items, n_months = session.execute(select(func.count(), func.count(InvoiceItem.month))
+                                            .where(InvoiceItem.invoice_id == inv.id)).one()
+        data = {
+            "id": inv.id, "code": f"PT-{inv.id:04d}", "class_id": inv.class_id, "class_name": names["class"].get(inv.class_id),
+            "student_id": inv.student_id, "student_name": names["student"].get(inv.student_id),
+            "from_date": inv.from_date.isoformat(), "to_date": inv.to_date.isoformat(), "n_items": n_items, "monthly": n_months > 0,
+            "amount": inv.amount, "discount": inv.discount, "total": total, "paid": paid, "left": max(0, total - paid),
+            "status": st, "status_name": billing.STATUS_NAMES[st], "note": inv.note, "created_by": inv.created_by,
+            "created_at": inv.created_at.isoformat(timespec="seconds"),
+        }
+        if full:
+            items = list(session.scalars(select(InvoiceItem).where(InvoiceItem.invoice_id == inv.id)
+                                         .order_by(InvoiceItem.day)))
+            data["items"] = [{"day": x.day.isoformat(), "month": x.month, "price": x.price, "session_id": x.session_id}
+                             for x in items]
+            data["payments"] = [{"id": p.id, "amount": p.amount, "paid_on": p.paid_on.isoformat(), "method": p.method,
+                                 "note": p.note, "created_by": p.created_by}
+                                for p in session.scalars(select(Payment).where(Payment.invoice_id == inv.id)
+                                                         .order_by(Payment.paid_on, Payment.id))]
+            data["message"] = billing.message(load_class(session, inv.class_id), load_student(session, inv.student_id),
+                                              inv, items, paid)
+        return data
+
+    def name_maps(session: Session) -> dict:
+        return {"class": dict(session.execute(select(ClassRoom.id, ClassRoom.name)).all()),
+                "student": dict(session.execute(select(Student.id, Student.name)).all())}
+
+    def billing_rows(session: Session, body: BillingIn):
+        cls = load_class(session, body.class_id)
+        try:
+            rows, chosen = billing.compute(session, cls, body.mode, body.start, body.end, body.session_ids, body.months)
+        except billing.BillingError as e:
+            raise HTTPException(422, str(e))
+        return cls, rows, chosen
+
+    @app.get("/api/billing/options", dependencies=[ADMIN])
+    def billing_options(class_id: int, session: Session = S):
+        """Các buổi đã dạy (hoặc các tháng, lớp trọn gói) để chọn khi thu tiền, kèm số học viên đã thu / chưa thu."""
+        cls = load_class(session, class_id)
+        taught = billing.taught_sessions(session, cls)
+        session.commit()
+        rows, _ = billing.compute(session, cls, "all")
+        todo: dict = {}
+        for r in rows:
+            for x in r.lines:
+                k = x.session_id if x.month is None else x.month
+                todo[k] = todo.get(k, 0) + 1
+        if cls.fee_mode == "thang":
+            months = sorted({billing.month_key(s.day) for s in taught})
+            return {"fee_mode": "thang", "months": [{"month": m, "unbilled": todo.get(m, 0)} for m in months]}
+        return {"fee_mode": "buoi", "sessions": [
+            {"id": s.id, "day": s.day.isoformat(), "time_start": s.time_start, "unbilled": todo.get(s.id, 0)}
+            for s in taught]}
+
+    @app.post("/api/billing/preview", dependencies=[ADMIN])
+    def billing_preview(body: BillingIn, session: Session = S):
+        cls, rows, chosen = billing_rows(session, body)
+        session.commit()
+        return {
+            "class_id": cls.id, "fee_mode": cls.fee_mode, "absent_charge": cls.absent_charge,
+            "n_chosen": len(chosen),
+            "rows": [{"student_id": r.student.id, "name": r.student.name, "n": len(r.lines), "amount": r.amount,
+                      "phep": len(r.phep), "vang_free": len(r.vang_free), "billed": r.billed,
+                      "vang": sum(x.status == "vang" for x in r.lines),
+                      "days": [x.day.isoformat() if x.month is None else x.month for x in r.lines]} for r in rows],
+            "total": sum(r.amount for r in rows),
+        }
+
+    @app.post("/api/invoices", status_code=201)
+    def create_invoices(body: InvoiceCreateIn, me: User = ADMIN, session: Session = S):
+        cls, rows, _ = billing_rows(session, body)
+        made = billing_call(session, billing.create_invoices, session, cls, rows,
+                            set(body.students) if body.students is not None else None, body.discounts, body.note,
+                            me.username)
+        names = name_maps(session)
+        return [invoice_json(session, inv, 0, names) for inv in made]
+
+    @app.get("/api/invoices", dependencies=[ADMIN])
+    def list_invoices(class_id: int | None = None, student_id: int | None = None, status: str | None = None,
+                      session: Session = S):
+        q = select(Invoice).order_by(Invoice.created_at.desc(), Invoice.id.desc())
+        if class_id is not None:
+            q = q.where(Invoice.class_id == class_id)
+        if student_id is not None:
+            q = q.where(Invoice.student_id == student_id)
+        invs = list(session.scalars(q))
+        paid = billing.paid_map(session, [i.id for i in invs])
+        names = name_maps(session)
+        out = [invoice_json(session, i, paid.get(i.id, 0), names) for i in invs]
+        return [x for x in out if status is None or x["status"] == status]
+
+    @app.get("/api/invoices/{inv_id}", dependencies=[ADMIN])
+    def get_invoice(inv_id: int, session: Session = S):
+        inv = load_invoice(session, inv_id)
+        return invoice_json(session, inv, billing.paid_map(session, [inv.id]).get(inv.id, 0), name_maps(session), True)
+
+    @app.delete("/api/invoices/{inv_id}", dependencies=[ADMIN])
+    def delete_invoice(inv_id: int, session: Session = S):
+        billing_call(session, billing.delete_invoice, session, load_invoice(session, inv_id))
+        return {"deleted": inv_id}
+
+    @app.post("/api/invoices/{inv_id}/payments", status_code=201)
+    def add_payment(inv_id: int, body: PaymentIn, me: User = ADMIN, session: Session = S):
+        inv = load_invoice(session, inv_id)
+        billing_call(session, billing.add_payment, session, inv, body.amount, body.paid_on, body.method, body.note,
+                     me.username)
+        return get_invoice(inv_id, session)
+
+    @app.delete("/api/payments/{pay_id}", dependencies=[ADMIN])
+    def delete_payment(pay_id: int, session: Session = S):
+        p = session.get(Payment, pay_id)
+        if p is None:
+            raise HTTPException(404, f"không có lần thu #{pay_id}")
+        inv_id = p.invoice_id
+        session.delete(p)
+        session.commit()
+        return get_invoice(inv_id, session)
 
     # Giao diện web đã build (src/nganhangde/web); mọi đường dẫn khác trả về index.html
     if (WEB_DIST / "index.html").exists():

@@ -55,6 +55,9 @@ TABLE_NAMES = {
     "class_members": "Học viên trong lớp",
     "class_sessions": "Buổi học",
     "attendance": "Điểm danh",
+    "invoices": "Phiếu thu",
+    "invoice_items": "Dòng phiếu thu",
+    "payments": "Lần thu tiền",
 }
 
 # Phiên đăng nhập không sao lưu: khôi phục xong mọi người đăng nhập lại

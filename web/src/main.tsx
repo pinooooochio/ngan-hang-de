@@ -39,6 +39,7 @@ import TheoryTopicPage from "./pages/TheoryTopicPage";
 import TopicDocNewPage from "./pages/TopicDocNewPage";
 import TopicDocPage, { TopicDocListPage } from "./pages/TopicDocPage";
 import UsersPage from "./pages/UsersPage";
+import BillingPage from "./pages/BillingPage";
 import ClassCalendarPage from "./pages/ClassCalendarPage";
 import ClassEditPage from "./pages/ClassEditPage";
 import ClassListPage from "./pages/ClassListPage";
@@ -81,6 +82,7 @@ function Guarded() {
         <Route path="/lop" element={<ClassCalendarPage />} />
         <Route path="/lop/ds" element={<ClassListPage />} />
         <Route path="/lop/ds/:id" element={<ClassEditPage />} />
+        <Route path="/lop/thu-tien" element={<BillingPage />} />
         <Route path="/lop/hoc-vien" element={<StudentsPage />} />
         <Route path="/tai-khoan" element={<AccountPage />} />
         <Route path="/cai-dat" element={<SettingsPage />} />

@@ -598,3 +598,58 @@ class Attendance(Base):
     student_id: Mapped[int] = mapped_column(Integer, primary_key=True)
     status: Mapped[str] = mapped_column(String(8))
     note: Mapped[str | None] = mapped_column(String(300))
+
+
+# ---------- Lớp học: thu tiền ----------
+
+
+class Invoice(Base):
+    """Phiếu thu học phí của một học viên trong một lớp, gồm các dòng (buổi học hoặc tháng trọn gói)."""
+
+    __tablename__ = "invoices"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    class_id: Mapped[int] = mapped_column(Integer, index=True)
+    student_id: Mapped[int] = mapped_column(Integer, index=True)
+    from_date: Mapped[date] = mapped_column(Date)
+    to_date: Mapped[date] = mapped_column(Date)
+    amount: Mapped[int] = mapped_column(Integer)  # tổng các dòng, trước giảm trừ
+    discount: Mapped[int] = mapped_column(Integer, default=0)
+    note: Mapped[str | None] = mapped_column(Text)
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+
+
+class InvoiceItem(Base):
+    """Một dòng phiếu thu: một buổi học (`session_id`) hoặc một tháng trọn gói (`month` dạng YYYY-MM) của một học viên.
+    Mỗi buổi / tháng của một học viên chỉ nằm trong một phiếu nên không thu trùng."""
+
+    __tablename__ = "invoice_items"
+    __table_args__ = (
+        UniqueConstraint("session_id", "student_id"),
+        UniqueConstraint("class_id", "month", "student_id"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    invoice_id: Mapped[int] = mapped_column(Integer, index=True)
+    class_id: Mapped[int] = mapped_column(Integer, index=True)
+    student_id: Mapped[int] = mapped_column(Integer, index=True)
+    session_id: Mapped[int | None] = mapped_column(Integer, index=True)
+    month: Mapped[str | None] = mapped_column(String(7))
+    day: Mapped[date] = mapped_column(Date)  # ngày buổi học, hoặc ngày 1 của tháng
+    price: Mapped[int] = mapped_column(Integer)
+
+
+class Payment(Base):
+    """Một lần thu tiền cho phiếu (thu một lần hoặc nhiều lần)."""
+
+    __tablename__ = "payments"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    invoice_id: Mapped[int] = mapped_column(Integer, index=True)
+    amount: Mapped[int] = mapped_column(Integer)
+    paid_on: Mapped[date] = mapped_column(Date)
+    method: Mapped[str] = mapped_column(String(32), default="Tiền mặt")
+    note: Mapped[str | None] = mapped_column(String(300))
+    created_by: Mapped[str | None] = mapped_column(String(64))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
