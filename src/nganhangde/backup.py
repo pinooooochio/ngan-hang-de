@@ -49,6 +49,12 @@ TABLE_NAMES = {
     "theory_blocks": "Khối lý thuyết",
     "theory_logs": "Nhật ký sửa lý thuyết",
     "topic_docs": "Chuyên đề",
+    "classes": "Lớp học",
+    "class_prices": "Học phí lớp",
+    "students": "Học viên lớp",
+    "class_members": "Học viên trong lớp",
+    "class_sessions": "Buổi học",
+    "attendance": "Điểm danh",
 }
 
 # Phiên đăng nhập không sao lưu: khôi phục xong mọi người đăng nhập lại

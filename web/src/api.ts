@@ -864,6 +864,99 @@ export interface Subject {
   roots: string[];
 }
 
+// ---------- Lớp học ----------
+
+/** Một ô lịch cố định hằng tuần: wd 0 = thứ Hai ... 6 = Chủ nhật. */
+export interface Slot {
+  wd: number;
+  start: string;
+  end: string;
+}
+
+export interface StudentRow {
+  id: number;
+  name: string;
+  /** Các trường dưới chỉ Admin thấy. */
+  phone?: string | null;
+  parent_name?: string | null;
+  parent_phone?: string | null;
+  note?: string | null;
+  user_id?: number | null;
+  classes?: { class_id: number; name: string | null; left_on: string | null }[];
+}
+
+export interface ClassMemberRow {
+  id: number;
+  joined: string;
+  left_on: string | null;
+  active: boolean;
+  student: StudentRow;
+}
+
+export interface ClassRow {
+  id: number;
+  name: string;
+  mon: string | null;
+  color: string;
+  schedule: Slot[];
+  schedule_text: string;
+  start_date: string;
+  end_date: string | null;
+  archived: boolean;
+  note: string | null;
+  n_members: number;
+  /** Học phí: chỉ Admin thấy. */
+  fee_mode?: "buoi" | "thang";
+  absent_charge?: boolean;
+  price?: number | null;
+  prices?: { id: number; from_date: string; price: number }[];
+  members?: ClassMemberRow[];
+  removed_sessions?: number;
+}
+
+export interface ClassIn {
+  name: string;
+  mon?: string | null;
+  color?: string;
+  schedule?: Slot[];
+  start_date?: string;
+  end_date?: string | null;
+  fee_mode?: "buoi" | "thang";
+  price?: number;
+  absent_charge?: boolean;
+  note?: string | null;
+  archived?: boolean;
+  apply_from?: string;
+}
+
+export type AttStatus = "co" | "phep" | "vang";
+
+export interface ClassSessionRow {
+  id: number;
+  class_id: number;
+  day: string;
+  time_start: string;
+  time_end: string;
+  /** Buổi học bù thêm tay (không theo lịch cố định). */
+  extra: boolean;
+  moved: boolean;
+  slot_date: string | null;
+  cancelled: boolean;
+  cancel_reason: string | null;
+  note: string | null;
+  homework: string | null;
+  past: boolean;
+  updated_by: string | null;
+  updated_at: string | null;
+  absent?: { phep: number; vang: number };
+  n_members?: number;
+}
+
+export interface ClassSessionDetail extends ClassSessionRow {
+  class: ClassRow;
+  attendance: { student_id: number; name: string; status: AttStatus | null; in_class: boolean }[];
+}
+
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
   // File (ví dụ bản sao lưu .zip) gửi nguyên nội dung, còn lại gửi JSON
   const raw = body instanceof Blob;
@@ -898,6 +991,35 @@ const withModel = (mode?: string) => {
 };
 
 export const api = {
+  // Lớp học
+  classes: (archived = false) => request<ClassRow[]>("GET", `/api/classes${archived ? "?archived=1" : ""}`),
+  getClass: (id: number) => request<ClassRow>("GET", `/api/classes/${id}`),
+  createClass: (body: ClassIn) => request<ClassRow>("POST", "/api/classes", body),
+  updateClass: (id: number, body: Partial<ClassIn>) => request<ClassRow>("PUT", `/api/classes/${id}`, body),
+  deleteClass: (id: number) => request<{ deleted: number }>("DELETE", `/api/classes/${id}`),
+  addPrice: (id: number, body: { price: number; from_date: string }) => request<ClassRow>("POST", `/api/classes/${id}/prices`, body),
+  deletePrice: (id: number, priceId: number) => request<ClassRow>("DELETE", `/api/classes/${id}/prices/${priceId}`),
+  addMember: (id: number, body: { student_id?: number; student?: Partial<StudentRow> & { name: string }; joined?: string }) =>
+    request<ClassRow>("POST", `/api/classes/${id}/members`, body),
+  updateMember: (id: number, memberId: number, body: { joined?: string; left_on?: string | null }) =>
+    request<ClassRow>("PUT", `/api/classes/${id}/members/${memberId}`, body),
+  removeMember: (id: number, memberId: number) => request<ClassRow>("DELETE", `/api/classes/${id}/members/${memberId}`),
+  students: () => request<StudentRow[]>("GET", "/api/students"),
+  createStudent: (body: Partial<StudentRow> & { name: string }) => request<StudentRow>("POST", "/api/students", body),
+  updateStudent: (id: number, body: Partial<StudentRow>) => request<StudentRow>("PUT", `/api/students/${id}`, body),
+  deleteStudent: (id: number) => request<{ deleted: number }>("DELETE", `/api/students/${id}`),
+  classCalendar: (start: string, end: string, classId?: number) =>
+    request<ClassSessionRow[]>("GET", `/api/class-calendar?start=${start}&end=${end}${classId ? `&class_id=${classId}` : ""}`),
+  classSession: (id: number) => request<ClassSessionDetail>("GET", `/api/class-sessions/${id}`),
+  updateClassSession: (
+    id: number,
+    body: Partial<Pick<ClassSessionRow, "day" | "time_start" | "time_end" | "note" | "homework" | "cancelled" | "cancel_reason">>,
+  ) => request<ClassSessionDetail>("PUT", `/api/class-sessions/${id}`, body),
+  saveAttendance: (id: number, items: Record<number, AttStatus | null>) =>
+    request<ClassSessionDetail>("PUT", `/api/class-sessions/${id}/attendance`, { items }),
+  addClassSession: (classId: number, body: { day: string; time_start: string; time_end: string; note?: string }) =>
+    request<ClassSessionDetail>("POST", `/api/classes/${classId}/sessions`, body),
+  deleteClassSession: (id: number) => request<{ deleted: number }>("DELETE", `/api/class-sessions/${id}`),
   subjects: () => request<Subject[]>("GET", "/api/subjects"),
   listQuestions: (params: Record<string, string | number | undefined>) => {
     const qs = new URLSearchParams();

@@ -62,7 +62,7 @@ khác qua Internet thì đặt sau HTTPS (ví dụ Cloudflare Tunnel) để mậ
 ## Sao lưu và khôi phục
 
 Trang **Sao lưu** (`/sao-luu`) có nút **Tải bản sao lưu**: một file `.zip` chứa toàn bộ dữ liệu (câu hỏi kể cả nháp, thẻ,
-khung đề, kho đề cùng mã đề và đáp án, lượt luyện, lịch sử sinh AI, tài khoản, nhật ký sửa câu, cài đặt) và tuỳ chọn kèm các PDF đã biên dịch. **Khôi phục từ
+khung đề, kho đề cùng mã đề và đáp án, lượt luyện, lịch sử sinh AI, tài khoản, nhật ký sửa câu, cài đặt, lớp học cùng lịch học, học phí, học viên và điểm danh) và tuỳ chọn kèm các PDF đã biên dịch. **Khôi phục từ
 file** đọc thử file, cho xem số câu / đề / lượt luyện bên trong, rồi mới thay toàn bộ dữ liệu hiện có; trước khi ghi đè máy
 chủ tự lưu một bản dữ liệu hiện tại (`truoc-khoi-phuc-*.zip`). Khôi phục chạy trong một giao dịch: file hỏng hay lỗi giữa
 chừng thì dữ liệu cũ còn nguyên. File sao lưu dùng được giữa PostgreSQL và SQLite, và giữa các máy. Phiên đăng nhập không
@@ -169,6 +169,13 @@ PDF được biên dịch nền ngay trong máy chủ (`nhd serve`), trang đề
 PDF lưu trong thư mục `files/` (đổi bằng biến `NHD_FILES`).
 
 Xem trước trên web là gần đúng (hình TikZ và ảnh chỉ hiện ở PDF).
+- **Lớp học** (`/lop`): lịch tháng như lịch vạn niên (kèm ngày âm), xem mọi lớp hoặc từng lớp. Mỗi lớp có lịch cố định
+  hằng tuần (ví dụ thứ 3, 5, 7 lúc 18:00) tự sinh các buổi học; bấm một ngày để ghi nội dung buổi học, bài tập về nhà,
+  điểm danh (Có / Phép / Vắng; buổi đã qua chưa bấm thì tính là có mặt), báo nghỉ, dời buổi hoặc thêm buổi học bù.
+  Admin tạo lớp, đặt học phí (theo buổi hoặc trọn gói tháng, đổi giá áp dụng từ một ngày, buổi trước giữ giá cũ),
+  thêm học viên kèm số điện thoại phụ huynh (`/lop/ds`, `/lop/hoc-vien`). Soạn đề xem lịch, ghi nội dung và điểm danh
+  nhưng không thấy học phí, số điện thoại. Đổi lịch cố định áp dụng từ một ngày chọn; buổi đã có ghi chú, điểm danh
+  hay đã dời thì giữ nguyên.
 
 ## Cài đặt
 
