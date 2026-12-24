@@ -43,7 +43,9 @@ export default function MyClassPage() {
 
   const color = new Map(data.classes.map((c) => [c.id, c]));
   const live = data.sessions.filter((s) => !s.cancelled);
-  const todo = live.filter((s) => s.exam && !s.result?.done).sort((a, b) => (a.due_date ?? "").localeCompare(b.due_date ?? ""));
+  const todo = live
+    .flatMap((s) => s.exams.filter((e) => !e.result?.done).map((e) => ({ s, e })))
+    .sort((a, b) => (a.s.due_date ?? "").localeCompare(b.s.due_date ?? ""));
   const upcoming = data.sessions.filter((s) => s.day >= today).slice(0, 8);
   const past = data.sessions.filter((s) => s.day < today).reverse();
 
@@ -76,40 +78,40 @@ export default function MyClassPage() {
             {s.homework}
           </p>
         )}
-        {s.exam && (
-          <div className="hw-box row-inline">
+        {s.exams.map((e) => (
+          <div key={`e${e.id}`} className="hw-box row-inline">
             <span>
-              Đề: <b>{s.exam.title}</b>
+              Đề: <b>{e.title}</b>
               {s.due_date && <span className="muted small"> · hạn {dmy(s.due_date)}</span>}
             </span>
             <span className="spacer" />
-            {s.result?.done ? (
-              <span className={s.result.late ? "warn-text" : "ok-text"}>
-                Đã làm: {scoreText(s.result)}
-                {s.result.late && " · nộp muộn"}
+            {e.result?.done ? (
+              <span className={e.result.late ? "warn-text" : "ok-text"}>
+                Đã làm: {scoreText(e.result)}
+                {e.result.late && " · nộp muộn"}
               </span>
             ) : (
-              <button className="primary" disabled={busy} onClick={() => start(s.exam!.id)}>
+              <button className="primary" disabled={busy} onClick={() => start(e.id)}>
                 Làm bài
               </button>
             )}
           </div>
-        )}
-        {s.topic_doc && (
-          <div className="hw-box row-inline">
+        ))}
+        {s.topic_docs.map((d) => (
+          <div key={`d${d.id}`} className="hw-box row-inline">
             <span>
-              Chuyên đề: <b>{s.topic_doc.title}</b>
+              Chuyên đề: <b>{d.title}</b>
             </span>
             <span className="spacer" />
-            {s.topic_doc.pdf ? (
-              <a className="button" href={s.topic_doc.pdf} target="_blank" rel="noreferrer">
+            {d.pdf ? (
+              <a className="button" href={d.pdf} target="_blank" rel="noreferrer">
                 Xem PDF
               </a>
             ) : (
               <span className="muted small">đang chuẩn bị file</span>
             )}
           </div>
-        )}
+        ))}
       </div>
     );
   };
@@ -130,10 +132,10 @@ export default function MyClassPage() {
         {todo.length === 0 ? (
           <p className="muted">Không còn đề nào cần làm.</p>
         ) : (
-          todo.map((s) => (
-            <div key={s.id} className="hw-row todo-row">
+          todo.map(({ s, e }) => (
+            <div key={`${s.id}-${e.id}`} className="hw-row todo-row">
               <span>
-                <b>{s.exam!.title}</b>
+                <b>{e.title}</b>
                 <br />
                 <span className="muted small">
                   giao buổi {dm(s.day)}
@@ -148,7 +150,7 @@ export default function MyClassPage() {
                   )}
                 </span>
               </span>
-              <button className="primary" disabled={busy} onClick={() => start(s.exam!.id)}>
+              <button className="primary" disabled={busy} onClick={() => start(e.id)}>
                 Làm bài
               </button>
             </div>

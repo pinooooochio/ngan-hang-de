@@ -63,12 +63,14 @@ def test_homework_exam_and_topic_doc(admin, app, tmp_path):
 
     # giao đề buổi 15/12 (thứ 3): hạn mặc định là buổi kế tiếp 17/12
     s = admin.put(f"/api/class-sessions/{rows['2026-12-15']}", json={"exam_id": exam_id, "homework": "Làm đề trước buổi sau"}).json()
-    assert s["exam"]["title"] == "Đề luyện Vectơ" and s["due_date"] == "2026-12-17"
-    assert {x["name"]: x["homework"]["linked"] for x in s["attendance"]} == {"An": True, "Bình": True, "Chi": False}
+    assert [e["title"] for e in s["exams"]] == ["Đề luyện Vectơ"] and s["due_date"] == "2026-12-17"
+    assert s["exam_ids"] == [exam_id]
+    assert {x["name"]: x["linked"] for x in s["attendance"]} == {"An": True, "Bình": True, "Chi": False}
     # đổi hạn
     s = admin.put(f"/api/class-sessions/{rows['2026-12-15']}", json={"due_date": "2099-12-31"}).json()
     assert s["due_date"] == "2099-12-31"
     assert admin.put(f"/api/class-sessions/{rows['2026-12-17']}", json={"exam_id": 99999}).status_code == 422
+    assert admin.put(f"/api/class-sessions/{rows['2026-12-17']}", json={"exam_ids": [exam_id, 99999]}).status_code == 422
 
     # học viên của lớp thấy và làm được đề dù đề chưa mở chung; học viên ngoài lớp thì không
     assert [e["id"] for e in an.get("/api/exams").json()] == [exam_id]
@@ -76,12 +78,18 @@ def test_homework_exam_and_topic_doc(admin, app, tmp_path):
     assert ngoai.get("/api/exams").json() == []
     assert ngoai.post("/api/attempts", json={"exam_id": exam_id}).status_code == 404
     assert an.post("/api/attempts", json={"exam_id": other_exam}).status_code == 404
+    # giao thêm đề thứ hai cùng buổi (nhiều đề): học viên thấy cả hai, hạn giữ nguyên
+    s = admin.put(f"/api/class-sessions/{rows['2026-12-15']}", json={"exam_ids": [exam_id, other_exam, exam_id]}).json()
+    assert s["exam_ids"] == [exam_id, other_exam] and s["due_date"] == "2099-12-31"
+    assert sorted(e["id"] for e in an.get("/api/exams").json()) == sorted([exam_id, other_exam])
     a = an.post("/api/attempts", json={"exam_id": exam_id})
     assert a.status_code == 201, a.text
     assert an.post(f"/api/attempts/{a.json()['id']}/submit", json={"answers": {}}).status_code == 200
 
     s = admin.get(f"/api/class-sessions/{rows['2026-12-15']}").json()
-    hw = {x["name"]: x["homework"] for x in s["attendance"]}
+    names = {str(x["student_id"]): x["name"] for x in s["attendance"]}
+    hw = {names[k]: v for k, v in s["exams"][0]["results"].items()}
+    assert not any(v["done"] for v in s["exams"][1]["results"].values())
     assert hw["An"]["done"] and hw["An"]["n"] == 1 and hw["An"]["best"] is not None and not hw["An"]["late"]
     assert hw["Bình"] == {"linked": True, "done": False}
 
@@ -96,8 +104,8 @@ def test_homework_exam_and_topic_doc(admin, app, tmp_path):
         db.commit()
         doc_id = doc.id
     assert an.get(f"/api/topic-docs/{doc_id}/chuyen-de.pdf").status_code == 404
-    s = admin.put(f"/api/class-sessions/{rows['2026-12-17']}", json={"topic_doc_id": doc_id}).json()
-    assert s["topic_doc"]["title"] == "Chuyên đề Vectơ" and s["topic_doc"]["has_pdf"]
+    s = admin.put(f"/api/class-sessions/{rows['2026-12-17']}", json={"topic_doc_ids": [doc_id]}).json()
+    assert s["topic_docs"][0]["title"] == "Chuyên đề Vectơ" and s["topic_docs"][0]["has_pdf"]
     assert an.get(f"/api/topic-docs/{doc_id}/chuyen-de.pdf").status_code == 200
     assert ngoai.get(f"/api/topic-docs/{doc_id}/chuyen-de.pdf").status_code == 404
 
@@ -105,14 +113,15 @@ def test_homework_exam_and_topic_doc(admin, app, tmp_path):
     me = an.get("/api/my-classes").json()
     assert me["linked"] and [c["name"] for c in me["classes"]] == ["Toán 12A"]
     by_day = {x["day"]: x for x in me["sessions"]}
-    assert by_day["2026-12-15"]["exam"]["id"] == exam_id and by_day["2026-12-15"]["result"]["done"]
+    ex = {e["id"]: e for e in by_day["2026-12-15"]["exams"]}
+    assert ex[exam_id]["result"]["done"] and ex[other_exam]["result"] is None
     assert by_day["2026-12-15"]["homework"] == "Làm đề trước buổi sau"
-    assert by_day["2026-12-17"]["topic_doc"]["pdf"] == f"/api/topic-docs/{doc_id}/chuyen-de.pdf"
+    assert by_day["2026-12-17"]["topic_docs"][0]["pdf"] == f"/api/topic-docs/{doc_id}/chuyen-de.pdf"
     assert "updated_by" not in by_day["2026-12-15"]
     assert ngoai.get("/api/my-classes").json() == {"linked": False, "classes": [], "sessions": []}
     assert admin.get("/api/my-classes").status_code == 403
 
     # bỏ giao đề: học viên không còn thấy đề
-    s = admin.put(f"/api/class-sessions/{rows['2026-12-15']}", json={"exam_id": None}).json()
-    assert s["exam"] is None and s["due_date"] is None
+    s = admin.put(f"/api/class-sessions/{rows['2026-12-15']}", json={"exam_ids": []}).json()
+    assert s["exams"] == [] and s["due_date"] is None
     assert an.get("/api/exams").json() == []

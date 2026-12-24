@@ -711,8 +711,10 @@ class SessionUpdateIn(BaseModel):
     homework: str | None = None
     cancelled: bool | None = None
     cancel_reason: str | None = None
-    exam_id: int | None = None  # đề làm bài tập về nhà; null: bỏ
-    topic_doc_id: int | None = None  # chuyên đề; null: bỏ
+    exam_ids: list[int] | None = None  # các đề làm bài tập về nhà (thay cả danh sách); [] hoặc null: bỏ hết
+    topic_doc_ids: list[int] | None = None  # các chuyên đề (thay cả danh sách)
+    exam_id: int | None = None  # cách cũ: một đề; null: bỏ
+    topic_doc_id: int | None = None  # cách cũ: một chuyên đề; null: bỏ
     due_date: date | None = None  # hạn làm đề; để trống khi gắn đề thì lấy ngày buổi học kế tiếp
 
 
@@ -2655,7 +2657,7 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
             "moved": s.slot_date is not None and (s.slot_date != s.day or s.slot_start != s.time_start),
             "slot_date": s.slot_date.isoformat() if s.slot_date else None,
             "cancelled": s.cancelled, "cancel_reason": s.cancel_reason, "note": s.note, "homework": s.homework,
-            "exam_id": s.exam_id, "topic_doc_id": s.topic_doc_id,
+            "exam_ids": classes.exams_of(s), "topic_doc_ids": classes.docs_of(s),
             "due_date": s.due_date.isoformat() if s.due_date else None,
             "past": classes.is_past(s), "updated_by": s.updated_by,
             "updated_at": s.updated_at.isoformat(timespec="seconds") if s.updated_at else None,
@@ -2875,25 +2877,28 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         extra = [k for k in att if k not in {st.id for _, st in roster}]
         people = [st for _, st in roster] + [session.get(Student, k) for k in extra if session.get(Student, k)]
         billed = set(session.scalars(select(InvoiceItem.student_id).where(InvoiceItem.session_id == s.id)))
-        exam = session.get(Exam, s.exam_id) if s.exam_id else None
-        doc = session.get(TopicDoc, s.topic_doc_id) if s.topic_doc_id else None
-        results = None
-        if s.exam_id:
-            users = {st.id: st.user_id for st in people}
-            got = homework_results(session, s.exam_id, [u for u in users.values() if u], s.due_date)
-            results = {sid: {"linked": bool(uid), "done": False, **(got.get(uid, {}) if uid else {})}
-                       for sid, uid in users.items()}
+        users = {st.id: st.user_id for st in people}
+        exams = []
+        for eid in classes.exams_of(s):
+            exam = session.get(Exam, eid)
+            got = homework_results(session, eid, [u for u in users.values() if u], s.due_date)
+            results = {str(k): {"linked": bool(uid), "done": False, **(got.get(uid, {}) if uid else {})}
+                       for k, uid in users.items()}
+            exams.append({"id": eid, "title": exam.title, "published": bool(exam.published), "results": results}
+                         if exam else {"id": eid, "title": None, "missing": True, "results": {}})
+        docs = []
+        for did in classes.docs_of(s):
+            doc = session.get(TopicDoc, did)
+            docs.append({"id": doc.id, "title": doc.title, "has_pdf": doc.status == BuildStatus.DONE} if doc
+                        else {"id": did, "title": None, "missing": True})
         return {
-            "exam": {"id": exam.id, "title": exam.title, "published": bool(exam.published)} if exam else
-                    ({"id": s.exam_id, "title": None, "missing": True} if s.exam_id else None),
-            "topic_doc": {"id": doc.id, "title": doc.title, "has_pdf": doc.status == BuildStatus.DONE} if doc else
-                         ({"id": s.topic_doc_id, "title": None, "missing": True} if s.topic_doc_id else None),
+            "exams": exams,
+            "topic_docs": docs,
             **csession_json(s, att, len(roster)),
             "billed": sorted(billed) if me.role == Role.ADMIN else [],
             "class": class_json(session, load_class(session, s.class_id), me.role == Role.ADMIN),
             "attendance": [{"student_id": st.id, "name": st.name, "status": att.get(st.id),
-                            "in_class": st.id not in extra,
-                            "homework": results.get(st.id) if results is not None else None} for st in people],
+                            "in_class": st.id not in extra, "linked": bool(st.user_id)} for st in people],
         }
 
     def touch(s: ClassSession, me: User) -> None:
@@ -2917,20 +2922,26 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
                 if k in f:
                     v = (getattr(body, k) or "").strip()
                     setattr(s, k, v or None)
-            if "exam_id" in f:
-                if body.exam_id is not None and session.get(Exam, body.exam_id) is None:
-                    raise classes.ClassError(f"không có đề #{body.exam_id}")
-                s.exam_id = body.exam_id
-                if s.exam_id is None:
+            exam_ids = body.exam_ids if "exam_ids" in f else (
+                ([body.exam_id] if body.exam_id is not None else []) if "exam_id" in f else None)
+            if exam_ids is not None:
+                for eid in exam_ids:
+                    if session.get(Exam, eid) is None:
+                        raise classes.ClassError(f"không có đề #{eid}")
+                classes.set_exams(s, exam_ids or [])
+                if not s.exam_ids:
                     s.due_date = None
                 elif "due_date" not in f and s.due_date is None:
                     s.due_date = classes.next_session_day(session, s)
-            if "due_date" in f and s.exam_id is not None:
+            if "due_date" in f and classes.exams_of(s):
                 s.due_date = body.due_date or classes.next_session_day(session, s)
-            if "topic_doc_id" in f:
-                if body.topic_doc_id is not None and session.get(TopicDoc, body.topic_doc_id) is None:
-                    raise classes.ClassError(f"không có chuyên đề #{body.topic_doc_id}")
-                s.topic_doc_id = body.topic_doc_id
+            doc_ids = body.topic_doc_ids if "topic_doc_ids" in f else (
+                ([body.topic_doc_id] if body.topic_doc_id is not None else []) if "topic_doc_id" in f else None)
+            if doc_ids is not None:
+                for did in doc_ids:
+                    if session.get(TopicDoc, did) is None:
+                        raise classes.ClassError(f"không có chuyên đề #{did}")
+                classes.set_docs(s, doc_ids or [])
             if "cancelled" in f and body.cancelled is not None:
                 if body.cancelled and not s.cancelled and classes.is_billed(session, s):
                     raise classes.ClassError("buổi này đã nằm trong phiếu thu; hãy xoá phiếu trước khi báo nghỉ")
@@ -2993,23 +3004,24 @@ def create_app(db_url: str | None = None, worker: bool = False) -> FastAPI:
         mems = classes.my_memberships(session, user.id)
         rows = classes.my_sessions(session, user.id, start, end)
         session.commit()  # có thể vừa sinh thêm buổi
-        exam_ids = {s.exam_id for s, _ in rows if s.exam_id}
+        exam_ids = {e for s, _ in rows for e in classes.exams_of(s)}
         exams = {e.id: e for e in session.scalars(select(Exam).where(Exam.id.in_(exam_ids)))} if exam_ids else {}
-        docs_ids = {s.topic_doc_id for s, _ in rows if s.topic_doc_id}
+        docs_ids = {d for s, _ in rows for d in classes.docs_of(s)}
         docs = {d.id: d for d in session.scalars(select(TopicDoc).where(TopicDoc.id.in_(docs_ids)))} if docs_ids else {}
         done = {eid: homework_results(session, eid, [user.id], None).get(user.id) for eid in exams}
         out = []
         for s, _m in rows:
-            e, d = exams.get(s.exam_id), docs.get(s.topic_doc_id)
-            r = done.get(s.exam_id) if e else None
+            def result(eid: int):
+                r = done.get(eid)
+                return {**r, "late": bool(s.due_date and r["first_at"][:10] > s.due_date.isoformat())} if r else None
+
             out.append({
                 **{k: v for k, v in csession_json(s).items() if k not in ("updated_by", "updated_at", "slot_date")},
-                "exam": {"id": e.id, "title": e.title} if e else None,
-                "result": ({**r, "late": bool(s.due_date and r["first_at"][:10] > s.due_date.isoformat())}
-                           if r else None),
-                "topic_doc": {"id": d.id, "title": d.title,
-                              "pdf": f"/api/topic-docs/{d.id}/chuyen-de.pdf" if d.status == BuildStatus.DONE else None}
-                             if d else None,
+                "exams": [{"id": e.id, "title": e.title, "result": result(e.id)}
+                          for e in (exams.get(x) for x in classes.exams_of(s)) if e],
+                "topic_docs": [{"id": d.id, "title": d.title,
+                                "pdf": f"/api/topic-docs/{d.id}/chuyen-de.pdf" if d.status == BuildStatus.DONE else None}
+                               for d in (docs.get(x) for x in classes.docs_of(s)) if d],
             })
         return {
             "linked": bool(mems),

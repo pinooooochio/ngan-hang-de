@@ -185,8 +185,8 @@ Xem trước trên web là gần đúng (hình TikZ và ảnh chỉ hiện ở P
 - **Thống kê** (`/lop/thong-ke`, chỉ Admin): theo khoảng ngày (tháng này, tháng trước, năm nay, 12 tháng, tuỳ chọn): tiền
   đã thu, học phí phát sinh, còn nợ trên phiếu, tiền các buổi đã dạy chưa lập phiếu; biểu đồ theo tháng, bảng theo lớp,
   danh sách học viên còn nợ; xuất CSV (mở bằng Excel) sổ thu tiền và danh sách phiếu thu.
-- **Bài tập về nhà và chuyên đề theo buổi**: trong chi tiết buổi học, giao một đề trong kho làm bài tập về nhà (hạn
-  làm mặc định là buổi học tiếp theo, sửa được) và gắn một chuyên đề. Đề giao cho lớp tự mở cho học viên của lớp (học
+- **Bài tập về nhà và chuyên đề theo buổi**: trong chi tiết buổi học, giao một hoặc nhiều đề trong kho làm bài tập về nhà (hạn
+  làm chung mặc định là buổi học tiếp theo, sửa được) và gắn một hoặc nhiều chuyên đề. Đề giao cho lớp tự mở cho học viên của lớp (học
   viên lớp phải liên kết tài khoản Học viên ở `/lop/hoc-vien`), kể cả khi đề chưa bật "Mở cho học viên"; chuyên đề
   thì học viên xem được PDF. Buổi học hiện ai đã làm, điểm cao nhất, số lượt, nộp muộn.
 - **Nhập từ ứng dụng giảng dạy cũ** (`/lop/ds/nhap`, chỉ Admin): chọn file sao lưu .json (modules + sessions), xem
