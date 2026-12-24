@@ -946,8 +946,8 @@ export interface ClassSessionRow {
   note: string | null;
   homework: string | null;
   /** Đề trong kho giao làm bài tập về nhà, chuyên đề gắn vào buổi, hạn làm đề. */
-  exam_id: number | null;
-  topic_doc_id: number | null;
+  exam_ids: number[];
+  topic_doc_ids: number[];
   due_date: string | null;
   past: boolean;
   updated_by: string | null;
@@ -972,21 +972,27 @@ export interface ClassSessionDetail extends ClassSessionRow {
   class: ClassRow;
   /** Học viên đã thu tiền buổi này (chỉ Admin thấy). */
   billed: number[];
-  exam: { id: number; title: string | null; published?: boolean; missing?: boolean } | null;
-  topic_doc: { id: number; title: string | null; has_pdf?: boolean; missing?: boolean } | null;
+  /** Các đề giao làm bài tập về nhà; results theo mã học viên. */
+  exams: {
+    id: number;
+    title: string | null;
+    published?: boolean;
+    missing?: boolean;
+    results: Record<string, HomeworkResult>;
+  }[];
+  topic_docs: { id: number; title: string | null; has_pdf?: boolean; missing?: boolean }[];
   attendance: {
     student_id: number;
     name: string;
     status: AttStatus | null;
     in_class: boolean;
-    homework: HomeworkResult | null;
+    linked: boolean;
   }[];
 }
 
 export interface MyClassSession extends Omit<ClassSessionRow, "updated_by" | "updated_at" | "slot_date"> {
-  exam: { id: number; title: string } | null;
-  result: HomeworkResult | null;
-  topic_doc: { id: number; title: string; pdf: string | null } | null;
+  exams: { id: number; title: string; result: HomeworkResult | null }[];
+  topic_docs: { id: number; title: string; pdf: string | null }[];
 }
 
 export interface MyClasses {
@@ -1180,7 +1186,7 @@ export const api = {
     body: Partial<
       Pick<
         ClassSessionRow,
-        "day" | "time_start" | "time_end" | "note" | "homework" | "cancelled" | "cancel_reason" | "exam_id" | "topic_doc_id" | "due_date"
+        "day" | "time_start" | "time_end" | "note" | "homework" | "cancelled" | "cancel_reason" | "exam_ids" | "topic_doc_ids" | "due_date"
       >
     >,
   ) => request<ClassSessionDetail>("PUT", `/api/class-sessions/${id}`, body),

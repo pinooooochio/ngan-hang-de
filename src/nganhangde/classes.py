@@ -67,7 +67,7 @@ def schedule_text(slots: list[dict]) -> str:
 
 def touched(session: Session, s: ClassSession) -> bool:
     """Buổi đã có dữ liệu người dùng nhập (không được tự xoá khi đổi lịch)."""
-    if s.slot_date is None or s.cancelled or s.note or s.homework or s.exam_id or s.topic_doc_id:
+    if s.slot_date is None or s.cancelled or s.note or s.homework or exams_of(s) or docs_of(s):
         return True
     if s.day != s.slot_date or s.time_start != s.slot_start:
         return True
@@ -295,10 +295,38 @@ def my_sessions(session: Session, user_id: int, start: date | None = None,
     return out
 
 
+def exams_of(s: ClassSession) -> list[int]:
+    """Các đề giao làm bài tập về nhà của buổi (theo thứ tự giao)."""
+    if s.exam_ids is not None:
+        return [int(x) for x in s.exam_ids]
+    return [s.exam_id] if s.exam_id else []
+
+
+def docs_of(s: ClassSession) -> list[int]:
+    """Các chuyên đề gắn vào buổi."""
+    if s.topic_doc_ids is not None:
+        return [int(x) for x in s.topic_doc_ids]
+    return [s.topic_doc_id] if s.topic_doc_id else []
+
+
+def _uniq(ids: list[int]) -> list[int]:
+    return list(dict.fromkeys(int(x) for x in ids))
+
+
+def set_exams(s: ClassSession, ids: list[int]) -> None:
+    s.exam_ids = _uniq(ids)
+    s.exam_id = s.exam_ids[0] if s.exam_ids else None
+
+
+def set_docs(s: ClassSession, ids: list[int]) -> None:
+    s.topic_doc_ids = _uniq(ids)
+    s.topic_doc_id = s.topic_doc_ids[0] if s.topic_doc_ids else None
+
+
 def homework_exam_ids(session: Session, user_id: int) -> set[int]:
     """Đề được giao làm bài tập về nhà cho học viên này (mở riêng cho học viên dù đề chưa mở chung)."""
-    return {s.exam_id for s, _ in my_sessions(session, user_id) if s.exam_id and not s.cancelled}
+    return {e for s, _ in my_sessions(session, user_id) if not s.cancelled for e in exams_of(s)}
 
 
 def topic_doc_ids(session: Session, user_id: int) -> set[int]:
-    return {s.topic_doc_id for s, _ in my_sessions(session, user_id) if s.topic_doc_id and not s.cancelled}
+    return {d for s, _ in my_sessions(session, user_id) if not s.cancelled for d in docs_of(s)}

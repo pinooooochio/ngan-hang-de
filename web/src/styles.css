@@ -3312,3 +3312,14 @@ a.pill:hover {
 .pick-list button:hover {
   background: var(--accent-soft);
 }
+.hw-item + .hw-item {
+  border-top: 1px dashed var(--border);
+  padding-top: 6px;
+}
+.hw-results summary {
+  cursor: pointer;
+}
+.pick-list button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}

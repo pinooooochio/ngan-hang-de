@@ -231,8 +231,8 @@ export default function ClassCalendarPage() {
                             <span className="cal-pill-top">
                               <span>
                                 {s.time_start}
-                                {(s.homework || s.exam_id) && <b> BT</b>}
-                                {s.topic_doc_id && <b> CĐ</b>}
+                                {(s.homework || s.exam_ids.length > 0) && <b> BT</b>}
+                                {s.topic_doc_ids.length > 0 && <b> CĐ</b>}
                               </span>
                               <span className="cal-tag">{STATE_SHORT[st]}</span>
                             </span>
@@ -447,21 +447,31 @@ function SessionCard({ id, onChanged }: { id: number; onChanged: () => void }) {
               Lưu nội dung
             </button>
           )}
-          <div className="cal-label">Đề làm bài tập về nhà</div>
-          {s.exam ? (
+          <div className="cal-label">Đề làm bài tập về nhà {s.exams.length > 0 && <span className="muted">({s.exams.length})</span>}</div>
+          {s.exams.length > 0 && (
             <div className="hw-box">
-              <div className="row-inline">
-                <b>{s.exam.title ?? `Đề #${s.exam.id} (đã xoá)`}</b>
-                {s.exam.title && (
-                  <Link to={`/de/${s.exam.id}`} className="small">
-                    mở đề
-                  </Link>
-                )}
-                <span className="spacer" />
-                <button className="link danger" onClick={() => run(() => api.updateClassSession(s.id, { exam_id: null }), "Đã bỏ giao đề.", true)}>
-                  Bỏ giao đề
-                </button>
-              </div>
+              {s.exams.map((e) => (
+                <div key={e.id} className="hw-item">
+                  <div className="row-inline">
+                    <b>{e.title ?? `Đề #${e.id} (đã xoá)`}</b>
+                    {e.title && (
+                      <Link to={`/de/${e.id}`} className="small">
+                        mở đề
+                      </Link>
+                    )}
+                    <span className="spacer" />
+                    <button
+                      className="link danger"
+                      onClick={() =>
+                        run(() => api.updateClassSession(s.id, { exam_ids: s.exam_ids.filter((x) => x !== e.id) }), "Đã bỏ đề.", true)
+                      }
+                    >
+                      Bỏ
+                    </button>
+                  </div>
+                  <HomeworkSummary rows={s.attendance} results={e.results} />
+                </div>
+              ))}
               <label className="row-inline small">
                 Hạn làm
                 <input
@@ -470,43 +480,61 @@ function SessionCard({ id, onChanged }: { id: number; onChanged: () => void }) {
                   onChange={(e) => run(() => api.updateClassSession(s.id, { due_date: e.target.value || null }), "Đã đổi hạn làm.")}
                 />
               </label>
-              <HomeworkSummary rows={s.attendance} />
             </div>
-          ) : (
-            <Picker
-              label="Giao đề trong kho"
-              load={loadExams}
-              onPick={(id) =>
-                run(
-                  () => api.updateClassSession(s.id, { exam_id: id }),
-                  "Đã giao đề. Học viên của lớp (đã liên kết tài khoản) thấy đề trong Luyện đề và trang Lớp của tôi.",
-                  true,
-                )
-              }
-            />
           )}
-          <div className="cal-label">Chuyên đề</div>
-          {s.topic_doc ? (
-            <div className="hw-box row-inline">
-              <b>{s.topic_doc.title ?? `Chuyên đề #${s.topic_doc.id} (đã xoá)`}</b>
-              {s.topic_doc.title && (
-                <Link to={`/chuyen-de/${s.topic_doc.id}`} className="small">
-                  mở
-                </Link>
-              )}
-              {s.topic_doc.title && !s.topic_doc.has_pdf && <span className="muted small">chưa có PDF</span>}
-              <span className="spacer" />
-              <button className="link danger" onClick={() => run(() => api.updateClassSession(s.id, { topic_doc_id: null }), "Đã bỏ chuyên đề.", true)}>
-                Bỏ
-              </button>
+          <Picker
+            label={s.exams.length ? "Giao thêm đề" : "Giao đề trong kho"}
+            load={loadExams}
+            chosen={s.exam_ids}
+            onPick={(id) =>
+              run(
+                () => api.updateClassSession(s.id, { exam_ids: [...s.exam_ids, id] }),
+                "Đã giao đề. Học viên của lớp (đã liên kết tài khoản) thấy đề trong Luyện đề và trang Lớp của tôi.",
+                true,
+              )
+            }
+          />
+          <div className="cal-label">Chuyên đề {s.topic_docs.length > 0 && <span className="muted">({s.topic_docs.length})</span>}</div>
+          {s.topic_docs.length > 0 && (
+            <div className="hw-box">
+              {s.topic_docs.map((d) => (
+                <div key={d.id} className="row-inline">
+                  <b>{d.title ?? `Chuyên đề #${d.id} (đã xoá)`}</b>
+                  {d.title && (
+                    <Link to={`/chuyen-de/${d.id}`} className="small">
+                      mở
+                    </Link>
+                  )}
+                  {d.title && !d.has_pdf && <span className="muted small">chưa có PDF</span>}
+                  <span className="spacer" />
+                  <button
+                    className="link danger"
+                    onClick={() =>
+                      run(
+                        () => api.updateClassSession(s.id, { topic_doc_ids: s.topic_doc_ids.filter((x) => x !== d.id) }),
+                        "Đã bỏ chuyên đề.",
+                        true,
+                      )
+                    }
+                  >
+                    Bỏ
+                  </button>
+                </div>
+              ))}
             </div>
-          ) : (
-            <Picker
-              label="Gắn chuyên đề"
-              load={loadDocs}
-              onPick={(id) => run(() => api.updateClassSession(s.id, { topic_doc_id: id }), "Đã gắn chuyên đề; học viên của lớp xem được PDF.", true)}
-            />
           )}
+          <Picker
+            label={s.topic_docs.length ? "Gắn thêm chuyên đề" : "Gắn chuyên đề"}
+            load={loadDocs}
+            chosen={s.topic_doc_ids}
+            onPick={(id) =>
+              run(
+                () => api.updateClassSession(s.id, { topic_doc_ids: [...s.topic_doc_ids, id] }),
+                "Đã gắn chuyên đề; học viên của lớp xem được PDF.",
+                true,
+              )
+            }
+          />
           <div className="cal-label">
             Điểm danh{" "}
             <span className="muted small">
@@ -626,7 +654,17 @@ const loadDocs = () =>
     rows.map((d) => ({ id: d.id, title: d.title, sub: d.topics.slice(0, 2).join(", ") })),
   ));
 
-function Picker({ label, load, onPick }: { label: string; load: () => Promise<PickItem[]>; onPick: (id: number) => void }) {
+function Picker({
+  label,
+  load,
+  chosen,
+  onPick,
+}: {
+  label: string;
+  load: () => Promise<PickItem[]>;
+  chosen: number[];
+  onPick: (id: number) => void;
+}) {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<PickItem[] | null>(null);
   const [q, setQ] = useState("");
@@ -650,12 +688,15 @@ function Picker({ label, load, onPick }: { label: string; load: () => Promise<Pi
       {!items && <span className="muted small">Đang tải…</span>}
       <div className="pick-list">
         {shown.slice(0, 40).map((x) => (
-          <button key={x.id} onClick={() => onPick(x.id)}>
+          <button key={x.id} disabled={chosen.includes(x.id)} onClick={() => onPick(x.id)}>
+            {chosen.includes(x.id) && "✓ "}
             <b>{x.title}</b>
             {x.sub && <span className="muted small"> · {x.sub}</span>}
           </button>
         ))}
         {items && shown.length === 0 && <span className="muted small">Không có mục nào.</span>}
+      </div>
+      <div className="muted small">Bấm từng mục để thêm; chọn được nhiều mục, bấm Đóng khi xong.
       </div>
     </div>
   );
@@ -667,20 +708,27 @@ export function scoreText(r: HomeworkResult) {
   return `${best}${r.n && r.n > 1 ? ` · ${r.n} lượt` : ""}`;
 }
 
-function HomeworkSummary({ rows }: { rows: ClassSessionDetail["attendance"] }) {
+function HomeworkSummary({
+  rows,
+  results,
+}: {
+  rows: ClassSessionDetail["attendance"];
+  results: Record<string, HomeworkResult>;
+}) {
   const isAdmin = useAuth().me.role === "admin"; // chỉ admin mở được bài làm của người khác
-  const list = rows.filter((a) => a.in_class && a.homework);
-  const done = list.filter((a) => a.homework!.done).length;
+  const list = rows.filter((a) => a.in_class);
+  const res = (id: number): HomeworkResult => results[String(id)] ?? { linked: false, done: false };
+  const done = list.filter((a) => res(a.student_id).done).length;
   return (
-    <div className="hw-results">
-      <div className="small">
+    <details className="hw-results">
+      <summary className="small">
         <b>
           {done}/{list.length}
         </b>{" "}
         học viên đã làm
-      </div>
+      </summary>
       {list.map((a) => {
-        const r = a.homework!;
+        const r = res(a.student_id);
         return (
           <div key={a.student_id} className="hw-row small">
             <span>{a.name}</span>
@@ -697,6 +745,6 @@ function HomeworkSummary({ rows }: { rows: ClassSessionDetail["attendance"] }) {
           </div>
         );
       })}
-    </div>
+    </details>
   );
 }
