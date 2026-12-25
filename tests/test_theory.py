@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from helpers import login_admin
 from nganhangde import theory
 from nganhangde.api import create_app
+from nganhangde.compile import latex_available
 
 EXAMPLES = Path(__file__).parent.parent / "examples"
 PATH = "lop-11/goc-trong-khong-gian"
@@ -250,7 +251,6 @@ def test_topic_doc(app):
     from sqlalchemy.orm import Session
 
     from nganhangde import chuyende
-    from nganhangde.compile import latex_available
 
     admin = TestClient(app)
     login_admin(admin)
@@ -334,3 +334,24 @@ def test_question_links(app):
     assert "theory_links" not in hv.get(f"/api/attempts/{aid}").json()
     hv.post(f"/api/attempts/{aid}/submit")
     assert hv.get(f"/api/attempts/{aid}").json()["theory_links"][codes[0]]["dang"] == "Góc nhị diện"
+
+
+@pytest.mark.skipif(not latex_available(), reason="chưa cài latexmk/xelatex")
+def test_phonetic_symbols_in_pdf(tmp_path):
+    """Kí tự phiên âm không có trong Latin Modern phải in được (trước đây bị mất mà không báo lỗi)."""
+    import shutil
+    import subprocess
+
+    import nganhangde
+
+    for sty in ("nhd.sty", "nhd-hinh.sty"):
+        shutil.copy(Path(nganhangde.__file__).parent / "templates" / sty, tmp_path)
+    tex = tmp_path / "phienam.tex"
+    ipa = "/ˈweðə(r)/ /θɔːt/ /ˌɪntəˈnæʃnəl/ /ˈmeʒə/ /dʒɑːb/ /kʌp/ /bɜːd/ /ɡʊd/ /hɒt/ /tʃɪp/ /ʃɪp/ ≈ λ"
+    tex.write_text("\\documentclass[12pt]{article}\n\\usepackage{nhd}\n\\begin{document}\n"
+                   f"{ipa} \\textbf{{{ipa}}} \\textit{{{ipa}}} \\underline{{ɪ}} $θ+λ≈1$\n\\end{{document}}\n", encoding="utf-8")
+    # gọi thẳng xelatex vì compile_tex xoá file log khi biên dịch xong
+    r = subprocess.run(["xelatex", "-interaction=nonstopmode", "-halt-on-error", tex.name], cwd=tmp_path, capture_output=True)
+    log = tex.with_suffix(".log").read_text(errors="replace")
+    assert r.returncode == 0, log[-2000:]
+    assert "Missing character" not in log

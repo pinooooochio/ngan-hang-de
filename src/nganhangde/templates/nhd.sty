@@ -14,6 +14,22 @@
 \RequirePackage{lastpage}
 
 \setmainfont{Latin Modern Roman}
+
+% Kí tự Latin Modern không có (phiên âm quốc tế, vài kí hiệu gõ thẳng trong chữ): lấy từ DejaVu Serif,
+% nếu không bản in bị mất chữ mà không báo lỗi. Máy không có DejaVu thì giữ như cũ.
+\RequirePackage{newunicodechar}
+\IfFontExistsTF{DejaVu Serif}{%
+  \newfontfamily\nhd@fontphu{DejaVu Serif}[Scale=MatchLowercase,ItalicFont={DejaVu Serif},ItalicFeatures={FakeSlant=0.2},
+    BoldItalicFont={DejaVu Serif Bold},BoldItalicFeatures={FakeSlant=0.2}]
+  \newcommand{\nhd@kitu}[2]{\newunicodechar{#1}{{\nhd@fontphu\symbol{"#2}}}}
+  \nhd@kitu{ɐ}{0250}\nhd@kitu{ɑ}{0251}\nhd@kitu{ɒ}{0252}\nhd@kitu{ɔ}{0254}\nhd@kitu{ɚ}{025A}\nhd@kitu{ɛ}{025B}%
+  \nhd@kitu{ɜ}{025C}\nhd@kitu{ɝ}{025D}\nhd@kitu{ɡ}{0261}\nhd@kitu{ɪ}{026A}\nhd@kitu{ɫ}{026B}\nhd@kitu{ɹ}{0279}%
+  \nhd@kitu{ɾ}{027E}\nhd@kitu{ʃ}{0283}\nhd@kitu{ʊ}{028A}\nhd@kitu{ʌ}{028C}\nhd@kitu{ʒ}{0292}\nhd@kitu{ʔ}{0294}%
+  \nhd@kitu{ʤ}{02A4}\nhd@kitu{ʧ}{02A7}\nhd@kitu{ʰ}{02B0}\nhd@kitu{ˈ}{02C8}\nhd@kitu{ˌ}{02CC}\nhd@kitu{ː}{02D0}%
+  \newunicodechar{θ}{\ifmmode\theta\else{\nhd@fontphu\symbol{"03B8}}\fi}%
+  \newunicodechar{λ}{\ifmmode\lambda\else{\nhd@fontphu\symbol{"03BB}}\fi}%
+  \newunicodechar{≈}{\ifmmode\approx\else{\nhd@fontphu\symbol{"2248}}\fi}%
+}{}
 \geometry{a4paper, margin=1.8cm, top=1.5cm, bottom=2cm}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{3pt}

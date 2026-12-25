@@ -12,6 +12,10 @@ ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update \
  && apt-get install -y --no-install-recommends python3 python3-venv texlive-xetex texlive-latex-extra texlive-pictures latexmk poppler-utils lmodern fonts-lmodern \
  && rm -rf /var/lib/apt/lists/*
+# DejaVu Serif: kí tự phiên âm trong bản in (nhd.sty)
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends fonts-dejavu-core \
+ && rm -rf /var/lib/apt/lists/*
 RUN python3 -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
 WORKDIR /app

@@ -2,7 +2,7 @@
 // Công thức ($...$, \[...\]) giữ nguyên cho MathJax vẽ. Đây chỉ là xem trước gần đúng;
 // bản chính xác là PDF biên dịch bằng XeLaTeX.
 
-const MATH_RE = /(\$\$[\s\S]+?\$\$|\$[^$]+?\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\))/g;
+const MATH_RE = /((?<!\\)\$\$[\s\S]+?\$\$|(?<!\\)\$[^$]+?\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\))/g;
 
 function escapeHtml(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -211,9 +211,15 @@ export function latexToHtml(src: string, figures: string[] = []): string {
   });
   const tables: string[] = [];
   const noTables = extractTables(marked, tables, figures);
-  const parts = noTables.split(MATH_RE);
-  const html = parts.map((p, i) => (i % 2 === 1 ? escapeHtml(p) : textToHtml(p))).join("");
-  return html
+  // Cất công thức vào chỗ giữ trước khi đổi phần chữ, để \textbf{Trường hợp $x>0$.}, \textit, \underline...
+  // có công thức bên trong vẫn đọc được trọn nhóm {...}
+  const maths: string[] = [];
+  const noMath = noTables.replace(MATH_RE, (m) => {
+    maths.push(m);
+    return `\u0000MATH${maths.length - 1}\u0000`;
+  });
+  return textToHtml(noMath)
+    .replace(/\u0000MATH(\d+)\u0000/g, (_, i) => escapeHtml(maths[Number(i)]))
     .replace(/\u0000TAB(\d+)\u0000/g, (m, i) => tables[Number(i)] ?? m)
     .replace(/\u0000FIG(\d+)\u0000/g, '<span class="tex-figure" data-fig="$1">[đang vẽ hình…]</span>');
 }
